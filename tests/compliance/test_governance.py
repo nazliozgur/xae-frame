@@ -1,6 +1,7 @@
 """Threshold checks report a number against a threshold. They must never claim compliance."""
 import json
 
+import numpy as np
 import pytest
 
 from src.compliance.governance import BELOW, MET, NO_EVIDENCE, ThresholdChecks
@@ -39,3 +40,12 @@ def test_report_counts_results_and_makes_no_compliance_claim(tmp_path):
 def test_report_without_checks_shows_zero_counts(tmp_path):
     report = ThresholdChecks().write_report(tmp_path / "report.json")
     assert report["counts"] == {MET: 0, BELOW: 0, NO_EVIDENCE: 0}
+
+
+@pytest.mark.parametrize("value", [np.float32(0.9), np.int64(1)])
+def test_numpy_values_can_be_written(tmp_path, value):
+    checks = ThresholdChecks()
+    checks.check_fairness(value)
+    checks.write_report(tmp_path / "report.json")
+    saved = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert saved["details"]["fairness_ratio"]["value"] == pytest.approx(float(value))

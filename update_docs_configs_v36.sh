@@ -451,6 +451,7 @@ A met threshold is not evidence of compliance with a law or standard.
 ### Threshold checks
 - Data quality score: at least 80 out of 100
 - Fairness ratio: at least 0.80
+- Explanation fidelity: at least 0.90
 - Compliance with NIST IR 8312 or the EU AI Act has not been assessed
 
 ## Migration Guide

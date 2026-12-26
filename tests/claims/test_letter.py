@@ -1,0 +1,31 @@
+"""The letter in the browser demo, run with Node.js on the demo's own code."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+NO_WAY_OUT = "Bu durum belge veya tarih değişikliğiyle giderilememektedir."
+
+
+def letter(changes):
+    page = Path("demo/index.html").read_text(encoding="utf-8")
+    code = page[page.rindex("<script>") + len("<script>"):page.index("let S={")]
+    js = "".join(Path("demo", f).read_text(encoding="utf-8") for f in ("data.js", "engine.js"))
+    js += "\nconst document={getElementById(){},querySelector(){}};\n" + code
+    js += f"\nconst c={{...CASES()[0],...{json.dumps(changes)}}},d=ev(c);"
+    js += "\nconst all=d.reasons.every(r=>r.fixable)?ev(run(c,byOrder(d))):null;console.log(letter(c,d,all));}"  # the page wraps its script in a block
+    return subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True, encoding="utf-8").stdout
+
+
+def test_fixable_and_unfixable_reasons_are_told_apart():
+    text = letter({"documents": [], "service_date": "2031-01-01"})
+    assert "Eksik belge" in text and "dönemin dışındadır" in text
+    assert NO_WAY_OUT not in text
+    assert "2 numaralı neden giderilse bile 1 numaralı neden" in text
+
+
+def test_unfixable_reason_alone_has_no_way_out():
+    assert NO_WAY_OUT in letter({"service_date": "2031-01-01", "documents": ["Fatura", "Reçete veya istem", "Seans çizelgesi"]})

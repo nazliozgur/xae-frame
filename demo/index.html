@@ -96,10 +96,12 @@ function checks(c,d){
  row('belge','Belgeler',`${p.docs.length-miss.length}/${p.docs.length} belge`,'',`Eksik: ${miss.join(', ')}`),
  row('tutar','Tutar uygunluğu',`Beklenen ${tl(d.a.expected)}`,'','',d.a.unusual&&`Talep, benzer işlemlerin ${(c.amount/d.a.expected).toLocaleString('tr-TR',{maximumFractionDigits:1})} katı`)]}
 const TXT=(c,k)=>({police:'Hizmet tarihi, poliçenizin yürürlükte olduğu dönemin dışındadır.',genel_istisna:'İşlem, poliçenizin genel istisnaları arasındadır.',kisisel_istisna:'Rahatsızlık, poliçenizdeki kişisel istisna kapsamındadır.',bekleme:`${c.coverage} teminatı için bekleme süresi ${trDate(addDays(c.policy_start,DATA.plan[c.coverage].wait))} tarihinde sona ermektedir.`,limit:`${c.coverage} teminatının yıllık limiti kullanılmıştır. Limit, poliçe yenilendiğinde ${trDate(policyEnd(c))} tarihinde yeniden açılır.`,mukerrer:'Aynı fatura için daha önce işlem yapılmıştır.',belge:`Eksik belge: ${missingDocs(c).join(', ')}.`}[k]);
+const noWay=R=>{const no=f=>R.flatMap((r,i)=>r.fixable===f?[i+1]:[]),say=a=>`${a.join(' ve ')} numaralı ${a.length>1?'nedenler':'neden'}`,a=no(true),b=no(false);
+ return a.length?`${say(a)} giderilse bile ${say(b)} belge veya tarih değişikliğiyle ortadan kalkmamaktadır.`:'Bu durum belge veya tarih değişikliğiyle giderilememektedir.'};
 function letter(c,d,all){
  const L=[`Sayın ${c.who}`,`${c.id} numaralı dosyanızda yer alan ${trDate(c.service_date)} tarihli ${c.procedure.toLocaleLowerCase('tr-TR').replace(/^mr$/,'MR')} talebiniz değerlendirilmiştir.`];
  if(d.reasons.length){L.push('Talebiniz aşağıdaki '+(d.reasons.length>1?'nedenlerle':'nedenle')+' şu aşamada ödenememektedir:\n'+d.reasons.map((r,i)=>`${i+1}. ${TXT(c,r.code)}`).join('\n'));
-  L.push(all?`${d.reasons.length>1?'Bu koşulların tamamı':'Bu koşul'} sağlandığında ödenebilecek tutar ${tl(all.payable)} olarak hesaplanmıştır.`:'Bu durum belge veya tarih değişikliğiyle giderilememektedir.');
+  L.push(all?`${d.reasons.length>1?'Bu koşulların tamamı':'Bu koşul'} sağlandığında ödenebilecek tutar ${tl(all.payable)} olarak hesaplanmıştır.`:noWay(d.reasons));
   if(d.reasons.some(r=>r.code==='bekleme'))L.push('Bu bilgilendirme tedavi zamanlaması için bir öneri değildir. Tedavinizi lütfen hekiminizle planlayınız.')}
  else if(d.outcome==='Uzman incelemesi')L.push('Fatura tutarı ayrıca incelenmektedir. İnceleme tamamlandığında tarafınıza bilgi verilecektir.');
  else{if(d.overLimit>0)L.push(`Talebin ${tl(d.overLimit)} tutarındaki kısmı limit nedeniyle karşılanamamaktadır.`);L.push(`Katılım payınız ${tl(d.copay)}, ödenecek tutar ${tl(d.payable)}.`)}

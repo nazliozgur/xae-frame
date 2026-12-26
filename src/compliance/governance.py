@@ -28,6 +28,7 @@ class ThresholdChecks:
         if value is None or math.isnan(value):
             value, result = None, NO_EVIDENCE
         else:
+            value = float(value)  # NumPy numbers cannot be written as JSON
             result = MET if value >= threshold else BELOW
         self.results[name] = {
             "value": value,
