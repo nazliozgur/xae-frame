@@ -18,10 +18,11 @@ function findReasons(c) {
     add('kisisel_istisna', 'Bu rahatsızlık kişisel istisnayla kapsam dışında.', false, 'Belgeyle giderilemez; itiraz varsa uzman değerlendirir.');
   const wait = addDays(c.policy_start, p.wait);
   if (c.first_year && c.service_date < wait)
-    add('bekleme', `Bekleme süresi ${trDate(wait)} tarihinde doluyor.`, true,
-      `${trDate(wait)} ve sonrasındaki hizmetler için${wait >= end ? ' poliçe yenilenirse' : ''} engel kalkar.`);
+    add('bekleme', `Bekleme süresi ${trDate(wait)} tarihinde doluyor.`, wait < end,
+      wait < end ? `${trDate(wait)} ve sonrasındaki hizmetler için engel kalkar.`
+        : 'Bekleme süresi bu poliçe döneminde dolmuyor. Yenilenen poliçe bu talebi etkilemez.');
   if (c.used >= p.limit)
-    add('limit', 'Teminatın yıllık limiti dolmuş.', true, `Limit, poliçe yenilenirse ${trDate(end)} tarihinde yenilenir.`);
+    add('limit', 'Teminatın yıllık limiti dolmuş.', false, `Poliçe yenilenirse ${trDate(end)} tarihinde başlayan yeni limit bu talep için geçerli değildir.`);
   if (c.duplicate)
     add('mukerrer', 'Aynı fatura daha önce işleme alınmış.', true, 'Farklı bir hizmete aitse doğru fatura gönderilmeli.');
   const miss = missingDocs(c);
@@ -49,12 +50,10 @@ function applyFix(c, code) {
     const wait = addDays(c.policy_start, p.wait);
     if (wait < end) return { ...c, service_date: later(c.service_date, wait) };
   }
-  if (code === 'bekleme' || code === 'limit')
-    return { ...c, policy_start: end, service_date: later(c.service_date, end), used: 0, first_year: false };
   return null;
 }
 
-const FIX_ORDER = ['belge', 'mukerrer', 'bekleme', 'limit'];
+const FIX_ORDER = ['belge', 'mukerrer', 'bekleme'];
 function follow(c, reasons) {
   if (reasons.some(r => !r.fixable)) return null;
   for (const code of reasons.map(r => r.code).sort((a, b) => FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b))) c = applyFix(c, code);

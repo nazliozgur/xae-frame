@@ -72,16 +72,18 @@ Claim fields are typed in, not read from documents. The history is lost when the
 
 ### Chapter 2: synthetic health insurance claims
 
-10,000 synthetic claims, seed 7. In 2,692 blocked claims, all the reasons could be fixed.
+10,000 synthetic claims, seed 7. In 2,061 blocked claims, all the reasons could be fixed.
 
 | Explanation | Followed | Blocked again |
 |---|---:|---:|
-| First reason only | 2,692 | 249 (9.2%) |
-| All reasons, path re-run first | 2,692 | 0 |
+| First reason only | 2,061 | 92 (4.5%) |
+| All reasons, path re-run first | 2,061 | 0 |
 
-In 752 other blocked claims at least one reason could not be fixed, and the system said so.
+In 1,383 other blocked claims at least one reason could not be fixed, and the system said so. In 27 of them the first reason could be fixed but a later one could not.
 
-The zero is expected: only paths that pass the re-run are shown. The 9.2% depends on how often reasons overlap in the synthetic data, so it is **not** an estimate for real claims.
+The zero is expected: only paths that pass the re-run are shown. The 4.5% depends on how often reasons overlap in the synthetic data, so it is **not** an estimate for real claims.
+
+Earlier versions reported 249 of 2,692 (9.2%). They counted policy renewal as a fix for a used-up limit. That was wrong: a renewed policy is a new policy, and a claim belongs to the policy that covers its service date.
 
 A small additive model also flags unusual amounts for expert review. On a later time period of 3,000 synthetic records it caught 108 of 119 inflated amounts and flagged 154 in total. The coverage rules are plain rules, not machine learning.
 
@@ -213,7 +215,9 @@ The original design was much wider than the current code. This table shows what 
 
 ## Limits
 
-- The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 32 of the 2,692 claims above, one fix also removed another reason.
+- The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 822 of the 2,350 bank customers above, a smaller set of steps was enough. In the claims module this did not happen.
+- For a waiting period, the claims module tries a later service date. This tells the person when cover starts; it does not change a treatment that has already taken place.
+- A hospital stay that continues past the renewal date is not modelled. Some policies pay it from the new policy.
 - Synthetic data can show that the logic works. It cannot show an effect in real life.
 - The insurance plan, bank costs and rules are simplified and do not represent any company's product.
 - A waiting period in an explanation is never advice to delay treatment.

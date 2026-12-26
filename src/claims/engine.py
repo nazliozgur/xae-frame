@@ -85,13 +85,13 @@ def find_reasons(c: Claim) -> List[Reason]:
     # The waiting period applies only in the first policy period.
     wait_end = c.policy_start + timedelta(days=waiting)
     if c.first_year and c.service_date < wait_end:
-        # If the waiting period fills the policy period, the block ends only after renewal.
-        renew = " poliçe yenilenirse" if wait_end >= c.policy_end else ""
-        out.append(Reason("bekleme", f"Bekleme süresi {tr_date(wait_end)} tarihinde doluyor.", True,
-                          f"{tr_date(wait_end)} ve sonrasındaki hizmetler için{renew} engel kalkar."))
+        inside = wait_end < c.policy_end
+        out.append(Reason("bekleme", f"Bekleme süresi {tr_date(wait_end)} tarihinde doluyor.", inside,
+                          f"{tr_date(wait_end)} ve sonrasındaki hizmetler için engel kalkar." if inside else
+                          "Bekleme süresi bu poliçe döneminde dolmuyor. Yenilenen poliçe bu talebi etkilemez."))
     if c.used >= limit:
-        out.append(Reason("limit", "Teminatın yıllık limiti dolmuş.", True,
-                          f"Limit, poliçe yenilenirse {tr_date(c.policy_end)} tarihinde yenilenir."))
+        out.append(Reason("limit", "Teminatın yıllık limiti dolmuş.", False,
+                          f"Poliçe yenilenirse {tr_date(c.policy_end)} tarihinde başlayan yeni limit bu talep için geçerli değildir."))
     if c.duplicate:
         out.append(Reason("mukerrer", "Aynı fatura daha önce işleme alınmış.", True,
                           "Farklı bir hizmete aitse doğru fatura gönderilmeli."))
@@ -127,7 +127,10 @@ def decide(c: Claim, unusual: bool = False) -> Decision:
 
 
 def apply_fix(c: Claim, code: str) -> Optional[Claim]:
-    """Apply the change the explanation asks for. None if the reason cannot be fixed."""
+    """Apply the change the explanation asks for. None if the reason cannot be fixed.
+
+    A claim belongs to the policy that covers its service date, so renewal is never a fix.
+    """
     if code == "belge":
         return replace(c, documents=PLAN[c.coverage][4])
     if code == "mukerrer":
@@ -136,7 +139,4 @@ def apply_fix(c: Claim, code: str) -> Optional[Claim]:
         wait_end = c.policy_start + timedelta(days=PLAN[c.coverage][1])
         if wait_end < c.policy_end:
             return replace(c, service_date=max(c.service_date, wait_end))
-    if code in ("bekleme", "limit"):  # renewed period: the limit resets and there is no waiting period
-        return replace(c, policy_start=c.policy_end, service_date=max(c.service_date, c.policy_end),
-                       used=0.0, first_year=False)
     return None

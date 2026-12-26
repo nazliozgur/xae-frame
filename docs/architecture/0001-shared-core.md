@@ -33,4 +33,4 @@ The core imports nothing from a module, and a test checks this. Every module run
 - A new module needs a decision, fixes and sample cases. It then gets the shared tests by being added to one list.
 - Reasons must be complete. If a module returns only the first match, as a DMN table with the "First" hit policy does, the core cannot find the rest.
 - The browser demo still has its own JavaScript copy of the claims rules and the core. `python -m tests.claims.parity` compares the two on 10,000 claims.
-- The core applies all fixes together. It does not yet look for a smaller set that would be enough. On the synthetic data a smaller set was enough in 32 of 2,692 claims and in 822 of 2,350 customers.
+- The core applies all fixes together. It does not yet look for a smaller set that would be enough. On the synthetic data a smaller set was enough in 822 of 2,350 customers and in none of the 2,061 claims.

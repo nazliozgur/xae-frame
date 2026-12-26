@@ -105,13 +105,13 @@ const DATA = {
   },
   "denied": 3444,
   "multi_reason": 460,
-  "single_advised": 2692,
-  "single_denied_again": 249,
-  "single_advised_multi": 253,
-  "single_denied_again_multi": 249,
+  "single_advised": 2061,
+  "single_denied_again": 92,
+  "single_advised_multi": 92,
+  "single_denied_again_multi": 92,
   "full_paths": {
-   "doğrulandı": 2692,
-   "yok": 752
+   "yok": 1383,
+   "doğrulandı": 2061
   }
  }
 };

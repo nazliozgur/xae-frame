@@ -29,3 +29,10 @@ def test_fixable_and_unfixable_reasons_are_told_apart():
 
 def test_unfixable_reason_alone_has_no_way_out():
     assert NO_WAY_OUT in letter({"service_date": "2031-01-01", "documents": ["Fatura", "Reçete veya istem", "Seans çizelgesi"]})
+
+
+def test_used_up_limit_mentions_the_next_policy_only_as_information():
+    text = letter({"used": 25000, "first_year": False, "documents": ["Fatura", "Reçete veya istem", "Seans çizelgesi"]})
+    assert "bu talep için geçerli değildir" in text
+    assert NO_WAY_OUT in text
+    assert "ödenebilecek tutar" not in text
