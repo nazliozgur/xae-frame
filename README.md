@@ -55,16 +55,16 @@ A denial is always a suggestion for an expert to review.
 
 ### Try the demo
 
-No installation is needed. Download the repository and open `demo/index.html` in a browser. The interface is in Turkish.
+No installation is needed. Download the repository and open `demo/index.html` in a browser. The interface is in Turkish and uses terms found in public health insurance policy documents.
 
 ![Claims work list and claim page](docs/figures/demo/claims_demo.png)
 
 The demo has the parts a claims expert would work with:
 
-- **Work list:** 14 sample claims with the suggested outcome, the findings and the payment.
-- **Claim page:** eight checks with the value they are based on, the payment calculation and the letter to the insured person.
-- **What if the blocks are cleared:** the result of fixing one reason, and the result of fixing all of them.
-- **Decision:** the expert approves, forwards or rejects the suggestion and can add a note.
+- **Work list:** 14 sample claims with the suggested outcome, the reasons or warnings and the payment.
+- **Claim page:** the payment calculation, eight policy and document checks with the value they are based on, and the letter to the insured person.
+- **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
+- **Decision:** the expert approves the suggestion, sends it for review or rejects it and can add a note.
 
 Claim fields are typed in, not read from documents. The history is lost when the page is closed.
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
-NO_WAY_OUT = "Bu durum belge veya tarih değişikliğiyle giderilememektedir."
+NO_WAY_OUT = "Evrak tamamlanması bu sonucu değiştirmemektedir."
 
 
 def letter(changes):
@@ -22,9 +22,9 @@ def letter(changes):
 
 def test_fixable_and_unfixable_reasons_are_told_apart():
     text = letter({"documents": [], "service_date": "2031-01-01"})
-    assert "Eksik belge" in text and "dönemin dışındadır" in text
+    assert "Eksik evrak" in text and "dönemin dışındadır" in text
     assert NO_WAY_OUT not in text
-    assert "2 numaralı neden giderilse bile 1 numaralı neden" in text
+    assert "2 numaralı gerekçe giderilse de 1 numaralı gerekçe nedeniyle" in text
 
 
 def test_unfixable_reason_alone_has_no_way_out():
