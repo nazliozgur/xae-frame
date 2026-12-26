@@ -64,6 +64,16 @@ No installation is needed. Download the repository and open `demo/index.html` in
 
 ![Case page with the three checks and their evidence](docs/figures/demo/case_page.png)
 
+The demo has three views. There is no login; the switch at the top shows how the work would be divided.
+
+| View | For | Shows |
+|---|---|---|
+| Uzman | The claims expert | Cases with names, the checks, the decision, the letter |
+| Yönetici | The manager | What failed, how much, in which institution, what to check next. No names, no decision buttons |
+| Teknik | The administrator | Rules and conflicts between them, alert threshold, test results, audit log, access table. No cases |
+
+![Report for the manager](docs/figures/demo/report.png)
+
 - **Work list:** 19 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
 - **Case page:** both amounts side by side, the three checks with their evidence, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
@@ -219,7 +229,7 @@ The original design was much wider than the current code. This table shows what 
 
 | v3.6 idea | Today |
 |---|---|
-| Separate views for experts and end users | Working in the claims demo |
+| Separate views for experts and end users | Working in the claims demo for the expert, the manager and the administrator; the insured person gets a letter |
 | "What should change?" explanations | Working in the claims demo, checked by re-running the decision |
 | Data analysis and proxy labels on Amazon reviews | Done; the risk scores in the notebook need a review |
 | Feature engineering | Written and run on the full category; not published until the frequency features are fixed |
@@ -240,6 +250,8 @@ The original design was much wider than the current code. This table shows what 
 - [ ] Reading claim documents and showing the evidence behind each field
 - [x] The three checks on a fictional decision service, with faults switched on
 - [ ] The three checks on a decision system outside this repository
+- [x] Separate views for the expert, the manager and the administrator, on the screen only
+- [ ] Login and access control on a server
 - [ ] A stored decision record: the system's part in the decision and the result of the human review
 - [ ] Consistency across rule versions and similar cases
 - [ ] Bias and drift checks
@@ -248,6 +260,7 @@ The original design was much wider than the current code. This table shows what 
 ## Limits
 
 - The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 822 of the 2,350 bank customers above, a smaller set of steps was enough. In the claims module this did not happen.
+- The three views separate access only on the screen. Anyone who opens the page can switch between them.
 - The date an institution leaves the network is not checked.
 - A wrong rule that both the institution and XAE-Frame use stays invisible. The checks compare a decision with the rules they are given.
 - A hospital stay that continues past the renewal date is not modelled. Some policies pay it from the new policy.
