@@ -18,11 +18,10 @@ function findReasons(c) {
     add('kisisel_istisna', 'Bu rahatsızlık kişisel istisnayla kapsam dışında.', false, 'Belgeyle giderilemez; itiraz varsa uzman değerlendirir.');
   const wait = addDays(c.policy_start, p.wait);
   if (c.first_year && c.service_date < wait)
-    add('bekleme', `Bekleme süresi ${trDate(wait)} tarihinde doluyor.`, wait < end,
-      wait < end ? `${trDate(wait)} ve sonrasındaki hizmetler için engel kalkar.`
-        : 'Bekleme süresi bu poliçe döneminde dolmuyor. Yenilenen poliçe bu talebi etkilemez.');
-  if (c.used >= p.limit)
-    add('limit', 'Teminatın yıllık limiti dolmuş.', false, `Poliçe yenilenirse ${trDate(end)} tarihinde başlayan yeni limit bu talep için geçerli değildir.`);
+    add('bekleme', `Bekleme süresi ${trDate(wait)} tarihinde doluyor.`, false, 'Sürenin sonradan dolması bu talebi etkilemez.');
+  const full = c.used >= p.limit;
+  if (full || c.parent_used >= DATA.parent[c.coverage].limit)
+    add('limit', full ? 'Teminatın yıllık limiti dolmuş.' : 'Üst teminatın yıllık limiti dolmuş.', false, `Poliçe yenilenirse ${trDate(end)} tarihinde başlayan yeni limit bu talep için geçerli değildir.`);
   if (c.duplicate)
     add('mukerrer', 'Aynı fatura daha önce işleme alınmış.', true, 'Farklı bir hizmete aitse doğru fatura gönderilmeli.');
   const miss = missingDocs(c);
@@ -31,29 +30,47 @@ function findReasons(c) {
   return out;
 }
 
+const inNetwork = c => c.in_network && (!DATA.institutions[c.institution] || c.service_date >= DATA.institutions[c.institution].since);
+const limitLeft = c => Math.max(Math.min(DATA.plan[c.coverage].limit - c.used, DATA.parent[c.coverage].limit - c.parent_used), 0);
+
+function chooseException(c) {
+  const group = DATA.institutions[c.institution]?.group || '', fit = [], out = [];
+  for (const e of DATA.exceptions) {
+    if (![c.institution, group].includes(e.target)) continue;
+    const why = !inNetwork(c) ? 'Kurum işlem tarihinde network’te değil'
+      : e.product && e.product !== c.product ? `Yalnız ${e.product} için geçerli`
+      : e.coverages.length && !e.coverages.includes(c.coverage) ? 'Bu teminat için tanımlı değil'
+      : c.service_date < e.start || c.service_date > e.end ? 'İşlem tarihinde geçerli değil' : '';
+    why ? out.push([e.id, why]) : fit.push(e);
+  }
+  if (!fit.length) return [null, out, false];
+  fit.sort((a, b) => (a.scope !== 'kurum') - (b.scope !== 'kurum') || a.priority - b.priority);
+  const [first, second] = fit;
+  if (second && second.scope === first.scope && second.priority === first.priority)
+    return [null, [...out, ...fit.map(e => [e.id, 'Kapsamı ve önceliği eşit başka istisna var'])], true];
+  return [first, [...out, ...fit.slice(1).map(e => [e.id, e.scope !== first.scope ? 'Daha dar kapsamlı istisna var' : 'Öncelik numarası daha büyük'])], false];
+}
+
 function decide(c, unusual = false) {
   const p = DATA.plan[c.coverage], reasons = findReasons(c);
-  const afterLimit = Math.min(c.amount, Math.max(p.limit - c.used, 0));
+  const afterLimit = Math.min(c.amount, limitLeft(c));
   const eligible = c.personal === 'limitli' ? Math.min(afterLimit, c.personal_limit) : afterLimit;
-  const rate = Math.min((c.in_network ? p.rin : p.rout) + (c.personal === 'ek katılım' ? c.personal_rate : 0), 1);
-  const copay = round2(eligible * rate), payable = reasons.length ? 0 : round2(eligible - copay);
+  const [chosen, eliminated, undecided] = chooseException(c), rate = chosen ? chosen.rate : inNetwork(c) ? p.rin : p.rout;
+  const personalShare = c.personal === 'ek katılım' ? round2(eligible * c.personal_rate) : 0;
+  const copay = round2(personalShare + (eligible - personalShare) * rate), payable = reasons.length ? 0 : round2(eligible - copay);
   const outcome = reasons.length ? (reasons.every(r => r.code === 'belge') ? 'Belge bekleniyor' : 'Ret önerisi')
-    : unusual ? 'Uzman incelemesi' : eligible < c.amount ? 'Kısmi onay önerisi' : 'Onay önerisi';
-  return { outcome, reasons, afterLimit, eligible: round2(eligible), overLimit: round2(c.amount - eligible), rate, copay, payable };
+    : unusual || undecided ? 'Uzman incelemesi' : eligible < c.amount ? 'Kısmi onay önerisi' : 'Onay önerisi';
+  return { outcome, reasons, afterLimit, eligible: round2(eligible), overLimit: round2(c.amount - eligible), rate, copay, payable, personalShare, exception: chosen ? chosen.id : '', eliminated, undecided };
 }
 
 function applyFix(c, code) {
-  const p = DATA.plan[c.coverage], later = (a, b) => a > b ? a : b, end = policyEnd(c);
+  const p = DATA.plan[c.coverage];
   if (code === 'belge') return { ...c, documents: [...p.docs] };
   if (code === 'mukerrer') return { ...c, duplicate: false };
-  if (code === 'bekleme') {
-    const wait = addDays(c.policy_start, p.wait);
-    if (wait < end) return { ...c, service_date: later(c.service_date, wait) };
-  }
   return null;
 }
 
-const FIX_ORDER = ['belge', 'mukerrer', 'bekleme'];
+const FIX_ORDER = ['belge', 'mukerrer'];
 function follow(c, reasons) {
   if (reasons.some(r => !r.fixable)) return null;
   for (const code of reasons.map(r => r.code).sort((a, b) => FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b))) c = applyFix(c, code);
@@ -71,5 +88,71 @@ function expectedAmount(c) {
   const day = (toDate(c.service_date) - toDate('2026-01-01')) / DAY;
   const log = m.mean + f.reduce((a, x) => a + x[2], 0) + m.day * day / 365;
   return { expected: Math.exp(log), upper: Math.exp(log + m.threshold), unusual: Math.log(c.amount) - log > m.threshold, factors: f };
+}
+// Fictional decision system, copy of src/claims/decision_service.py. `f` is the list of faults switched on.
+function service(c, f = [], channel = 'provizyon') {
+  const p = DATA.plan[c.coverage], on = x => f.includes(x), age = (toDate(c.service_date) - toDate(c.policy_start)) / DAY;
+  let left = p.limit - c.used;
+  if (!on('parent_limit')) left = Math.min(left, DATA.parent[c.coverage].limit - c.parent_used);
+  const denials = [['police', age < 0 || age >= 365], ['genel_istisna', c.excluded], ['kisisel_istisna', c.personal === 'kapsam dışı'],
+    ['bekleme', c.first_year && age < p.wait], ['limit', left <= 0], ['mukerrer', c.duplicate], ['belge', missingDocs(c).length > 0]].filter(x => x[1]).map(x => x[0]);
+  if (denials.length) {
+    const reason = on('wrong_reason') && ['genel_istisna', 'bekleme', 'limit'].find(r => !denials.includes(r)) || denials[0];
+    return { blocked: true, reason, payable: 0, limit_drawn: 0 };
+  }
+  const inst = DATA.institutions[c.institution], covered = c.in_network && (!inst || on('network_date') || inst.since <= c.service_date);
+  let rate = covered ? p.rin : p.rout, exception = 'plan';
+  const options = DATA.exceptions.filter(e => covered && [c.institution, inst?.group || ''].includes(e.target) && (['', c.product].includes(e.product) || on('product'))
+    && (!e.coverages.length || e.coverages.includes(c.coverage)) && e.start <= c.service_date && c.service_date <= e.end)
+    .sort((a, b) => a.priority + (a.scope === 'kurum' ? 0 : 1000) - b.priority - (b.scope === 'kurum' ? 0 : 1000));
+  if (options.length) {
+    const e = options.at(on('wrong_exception') || (on('query_differs') && channel === 'sorgu') ? -1 : 0);
+    rate = e.rate; exception = e.id;
+  }
+  const approved = Math.min(c.amount, left, c.personal === 'limitli' ? c.personal_limit : Infinity), extra = c.personal === 'ek katılım' ? c.personal_rate : 0;
+  const company = on('added_rates') ? approved * Math.max(1 - rate - extra, 0) : approved * (1 - extra) * (1 - rate);
+  const cancelled = c.events.at(-1) === 'iptal';
+  let drawn = cancelled && !on('cancelled_stays') ? 0 : approved;
+  if (c.events.includes('güncelleme') && on('update_twice')) drawn *= 2;
+  return { blocked: false, reason: '', exception, rate, approved: round2(approved), payable: cancelled ? 0 : round2(company), limit_drawn: round2(drawn) };
+}
+
+// The checks, copy of src/core/audit.py and src/claims/audit.py.
+const HOLDS = 'holds', FAILS = 'does_not_hold', UNKNOWN = 'not_enough_evidence';
+function compare(name, stated, want) {
+  if (!want) return { name, result: UNKNOWN, evidence: [] };
+  const same = (a, b) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= .011 : a === b;
+  const rows = Object.entries(want).map(([k, v]) => [k, stated[k], v]), missing = rows.filter(r => r[1] == null || r[2] == null);
+  const differ = rows.filter(r => r[1] != null && r[2] != null && !same(r[1], r[2]));
+  return { name, result: differ.length ? FAILS : missing.length ? UNKNOWN : HOLDS, evidence: differ.length ? differ : missing };
+}
+function expectedDecision(c) {
+  const d = decide(c);
+  if (d.reasons.length) return { blocked: true, payable: 0, limit_drawn: 0 };
+  if (d.undecided) return null;
+  const cancelled = c.events.at(-1) === 'iptal';
+  return { blocked: false, exception: d.exception || 'plan', rate: d.rate, approved: d.eligible, payable: cancelled ? 0 : d.payable, limit_drawn: cancelled ? 0 : d.eligible };
+}
+function clearReason(c, code) {
+  if (code === 'police') {
+    const waiting = findReasons(c).some(r => r.code === 'bekleme');
+    return { ...c, policy_start: addDays(c.service_date, waiting ? 0 : -364), first_year: waiting };
+  }
+  return { ...c, ...{ genel_istisna: { excluded: false }, kisisel_istisna: { personal: 'yok' }, bekleme: { first_year: false }, limit: { used: 0, parent_used: 0 },
+    mukerrer: { duplicate: false }, belge: { documents: [...DATA.plan[c.coverage].docs] } }[code] };
+}
+function audit(c, f = []) {
+  const stated = service(c, f), want = expectedDecision(c), checks = [compare('rules', stated, want)];
+  if (stated.blocked) {
+    const only = findReasons(c).filter(r => r.code !== stated.reason).reduce((x, r) => clearReason(x, r.code), c), fixed = clearReason(c, stated.reason);
+    const evidence = [['blocked_with_reason_only', service(only, f).blocked, true], ['blocked_without_reason', service(clearReason(only, stated.reason), f).blocked, false],
+      ['blocked_after_fix', service(fixed, f).blocked, findReasons(fixed).length > 0]].filter(e => e[1] !== e[2]);
+    checks.push({ name: 'reason', result: evidence.length ? FAILS : HOLDS, evidence });
+  }
+  const q = service(c, f, 'sorgu');
+  checks.push(compare('consistency', stated, Object.fromEntries(['blocked', 'exception', 'payable'].filter(k => k in q).map(k => [k, q[k]]))));
+  const all = checks.map(x => x.result), result = all.includes(FAILS) ? FAILS : all.includes(UNKNOWN) ? UNKNOWN : HOLDS;
+  const gap = want ? round2(stated.payable - want.payable) : 0;
+  return { result, checks, stated, want, difference: Math.abs(gap) > .011 ? gap : 0 };
 }
 if (typeof module !== 'undefined') module.exports = { decide, explainPath, follow, expectedAmount };

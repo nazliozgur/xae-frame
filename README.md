@@ -1,13 +1,13 @@
 # XAE-Frame
 
-**Checks whether the reason given for an automated decision holds.**
+**Checks decisions made by another system: does the decision follow the rules, does its reason hold, is it consistent?**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 
-When a system makes a decision, it usually shows a reason. XAE-Frame starts from one question: if the reason is removed, does the decision actually change? It changes the case, runs the decision again and reports what happened.
+When a system makes a decision, it usually shows a result and a reason. XAE-Frame takes both, works the case out again from the rules, removes the stated reason to see whether the decision changes, and reports what it found. It never changes the other system. An expert has the final say.
 
-The core is separate from the subject it works on. A module supplies the decision, its reasons and the possible fixes. Two modules run on the same core today and pass the same tests.
+The core is separate from the subject it works on. A module supplies the rules, the reasons and the possible fixes. Health insurance is the first example, not the product.
 
 XAE-Frame started as a graduation project for the M.Sc. in Management Information Systems at Istanbul University. The first chapter studied personalization on Amazon reviews. The second moved to decisions that affect a person, where a wrong or incomplete explanation costs time and money.
 
@@ -15,7 +15,7 @@ XAE-Frame started as a graduation project for the M.Sc. in Management Informatio
 
 ## What works today and what is the target
 
-In the target design another system makes the decision: a rule engine or a decision service. XAE-Frame takes the decision and its reason, runs three checks and passes the result to an expert, who has the final say.
+In the target design another system makes the decision: a rule engine or a decision service. Today that system is a fictional service in this repository, written separately from the rules that check it.
 
 ```mermaid
 flowchart LR
@@ -31,59 +31,85 @@ flowchart LR
 
 | Part | Today | Target |
 |---|---|---|
-| Where the decision comes from | Modules inside this repository | A separate system |
-| 1. Does the decision follow the institution's rules? | Not built | Compare the decision with the rules |
-| 2. Does the reason hold? | Works for the two modules: fix the reasons, run the decision again | The same check on a separate system |
-| 3. Is the decision consistent across similar cases and versions? | Not built | Compare similar cases and rule versions |
-| Result | Whether the suggested fixes clear the case, or no fix exists | Holds, does not hold, or not enough evidence |
+| Where the decision comes from | A fictional service in this repository | A separate system |
+| 1. Does the decision follow the institution's rules? | Works for health insurance: exception, rate, amounts, limit | More rules, other sectors |
+| 2. Does the reason hold? | Works for health insurance: the system is run again with and without the stated reason | The same check on a separate system |
+| 3. Is the decision consistent? | Compares the query and the provision for the same case | Also compares similar cases and rule versions |
+| Result | Holds, does not hold, or not enough evidence | The same |
 | Evidence | Shown on the screen, lost when the page is closed | Stored with the result |
 | Final decision | The expert, in the demo | The expert |
 
 Machine learning models and AI agents as decision systems come after the first release. The design is described in [`docs/architecture/0002-check-decisions-from-outside.md`](docs/architecture/0002-check-decisions-from-outside.md).
 
-## First example: health insurance claims
+## First example: health insurance provisions and claims
 
-A claim can be blocked for several reasons at once: a missing document, a waiting period, an exhausted limit. An explanation that names only the first reason is true, but it can send the person back for a second denial.
+A "provizyon" is the approval a hospital asks for before the insurer pays. The system behind it picks the agreement that applies to the hospital (an "istisna", an exception to the plan), takes the copay, checks the limits and draws the amount from them. A small change in that service can break the calculation without anyone noticing.
 
-For this example the module does three things:
+XAE-Frame works out the same case separately and compares the two results. If two exceptions fit one case:
 
-1. It reports **every** blocking reason, not only the first.
-2. It applies the suggested fix and **runs the decision again** before showing it.
-3. If no fix exists, it says so.
+1. Those that do not fit the date, the institution, the product or the coverage are dropped.
+2. The narrower scope wins: an exception for one hospital comes before one for its group.
+3. If the scope is the same, the smaller priority number wins.
+4. If they are still equal, the result is "not enough evidence" and an expert chooses. The engine does not guess.
 
-A denial is always a suggestion for an expert to review.
+This order is invented for the demo. In real use the institution supplies its own order.
+
+For denied claims it also reports every blocking reason, not only the first, and runs the decision again before it shows a way out.
 
 ### Try the demo
 
 No installation is needed. Download the repository and open `demo/index.html` in a browser. The interface is in Turkish and uses terms found in public health insurance policy documents.
 
-![Claims work list and claim page](docs/figures/demo/claims_demo.png)
+![Work list with the result of each check](docs/figures/demo/claims_demo.png)
 
-The demo has the parts a claims expert would work with:
+![Case page with the three checks and their evidence](docs/figures/demo/case_page.png)
 
-- **Work list:** 14 sample claims with the suggested outcome, the reasons or warnings and the payment.
-- **Claim page:** the payment calculation, eight policy and document checks with the value they are based on, and the letter to the insured person.
+- **Work list:** 19 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
+- **Case page:** both amounts side by side, the three checks with their evidence, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
-- **Decision:** the expert approves the suggestion, sends it for review or rejects it and can add a note.
+- **Decision record:** what the system decided, what the check found and what the expert did.
+- **Try a fault:** open "Dosya bilgilerini düzenle" and choose a fault for the decision system.
 
-Claim fields are typed in, not read from documents. The history is lost when the page is closed.
+Case fields are typed in, not read from documents. The record is lost when the page is closed.
 
 ## Results so far
 
-### Chapter 2: synthetic health insurance claims
+### Faults put into the decision service on purpose
 
-10,000 synthetic claims, seed 7. In 2,061 blocked claims, all the reasons could be fixed.
+10,000 synthetic cases. Each fault was switched on alone.
+
+| Fault | Decisions affected | Found | Not enough evidence | Missed |
+|---|---:|---:|---:|---:|
+| Two exceptions fit, the wrong one is applied | 1,321 | 844 | 477 | 0 |
+| The date the institution joined the network is ignored | 1,045 | 1,045 | 0 | 0 |
+| An agreement for one product is applied to the other | 280 | 280 | 0 | 0 |
+| The parent coverage limit is overlooked | 615 | 611 | 3 | 1 |
+| Rates are added instead of applied one after the other | 203 | 180 | 23 | 0 |
+| A cancelled provision still counts against the limit | 530 | 484 | 46 | 0 |
+| An update counts against the limit twice | 759 | 706 | 53 | 0 |
+| The query and the provision apply different exceptions | 1,321 | 1,321 | 0 | 0 |
+| The stated reason does not lead to the denial | 3,747 | 3,747 | 0 | 0 |
+
+With no fault, no decision was marked as wrong. 477 cases ended in "not enough evidence", because two exceptions could not be ordered.
+
+The missed case has three reasons for denial. The service saw two of them, and the check removes only the one it stated.
+
+**These numbers do not show how well this would work on a real system.** The service, the rules and the faults come from the same project, so the checks know the right answer. They show that the method works and what it cannot decide.
+
+### All reasons or only the first one
+
+10,000 synthetic claims, seed 7. In 1,721 blocked claims, all the reasons could be fixed.
 
 | Explanation | Followed | Blocked again |
 |---|---:|---:|
-| First reason only | 2,061 | 92 (4.5%) |
-| All reasons, path re-run first | 2,061 | 0 |
+| First reason only | 1,721 | 29 (1.7%) |
+| All reasons, path re-run first | 1,721 | 0 |
 
-In 1,383 other blocked claims at least one reason could not be fixed, and the system said so. In 27 of them the first reason could be fixed but a later one could not.
+In 1,723 other blocked claims at least one reason could not be fixed, and the system said so.
 
-The zero is expected: only paths that pass the re-run are shown. The 4.5% depends on how often reasons overlap in the synthetic data, so it is **not** an estimate for real claims.
+The zero is expected: only paths that pass the re-run are shown. The 1.7% depends on how often reasons overlap in the synthetic data, so it is **not** an estimate for real claims.
 
-Earlier versions reported 249 of 2,692 (9.2%). They counted policy renewal as a fix for a used-up limit. That was wrong: a renewed policy is a new policy, and a claim belongs to the policy that covers its service date.
+Earlier versions reported 9.2% and then 4.5%. The first counted policy renewal as a fix for a used-up limit, the second counted a waiting period that ends later. Both were wrong: a claim belongs to the policy and the date of the treatment.
 
 A small additive model also flags unusual amounts for expert review. On a later time period of 3,000 synthetic records it caught 108 of 119 inflated amounts and flagged 154 in total. The coverage rules are plain rules, not machine learning.
 
@@ -118,24 +144,27 @@ This is why the project moved from recommending products to explaining decisions
 
 ## How it works
 
-The drawing shows the claims module. The two steps after "All reasons" belong to the shared core.
-
 ```mermaid
 flowchart LR
-    A[Claim file] --> B[Coverage rules]
-    A --> C[Expected amount model]
-    B --> D[Suggested decision]
+    A[Case] --> B[Decision service]
+    A --> C[Rules]
+    B --> D[Compare]
     C --> D
-    D --> E[All reasons]
-    E --> F[Apply the fix and re-run]
-    F --> G[Expert view]
-    F --> H[Insured view]
+    B --> E[Run again without the reason]
+    B --> F[Query and provision]
+    D --> G[Result with evidence]
+    E --> G
+    F --> G
+    G --> H[Expert decides]
 ```
 
 | Part | File |
 |---|---|
 | Shared core: all reasons, fixes, re-run | `src/core/explain.py` |
-| Claims rules, decision and fixes | `src/claims/engine.py` |
+| Shared core: the three checks and their result | `src/core/audit.py` |
+| Fictional decision service with faults that can be switched on | `src/claims/decision_service.py` |
+| The checks on that service, and the fault measurement | `src/claims/audit.py` |
+| Claims rules, exceptions, limits and fixes | `src/claims/engine.py` |
 | Claims module connected to the core | `src/claims/explain.py` |
 | Synthetic claims and price history | `src/claims/synthetic.py` |
 | Expected amount model | `src/claims/amount_model.py` |
@@ -153,7 +182,7 @@ A module gives the core four things: a name, a function that decides, a function
 ```python
 from src.core.explain import Module, explain
 
-module = Module("claims", decide, apply_fix, ("belge", "mukerrer", "bekleme", "limit"))
+module = Module("claims", decide, apply_fix, ("belge", "mukerrer"))
 result = explain(module, case)
 result.decision.reasons   # every reason
 result.path               # verified, insufficient, no_path or not_needed
@@ -209,14 +238,18 @@ The original design was much wider than the current code. This table shows what 
 - [ ] Repair the Amazon chapter: frequency features, fidelity check, missing dashboard files
 - [ ] Look for the smallest set of fixes that is enough
 - [ ] Reading claim documents and showing the evidence behind each field
+- [x] The three checks on a fictional decision service, with faults switched on
 - [ ] The three checks on a decision system outside this repository
+- [ ] A stored decision record: the system's part in the decision and the result of the human review
+- [ ] Consistency across rule versions and similar cases
 - [ ] Bias and drift checks
 - [ ] A small test with people: do they understand the explanation and act on it correctly?
 
 ## Limits
 
 - The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 822 of the 2,350 bank customers above, a smaller set of steps was enough. In the claims module this did not happen.
-- For a waiting period, the claims module tries a later service date. This tells the person when cover starts; it does not change a treatment that has already taken place.
+- The date an institution leaves the network is not checked.
+- A wrong rule that both the institution and XAE-Frame use stays invisible. The checks compare a decision with the rules they are given.
 - A hospital stay that continues past the renewal date is not modelled. Some policies pay it from the new policy.
 - Synthetic data can show that the logic works. It cannot show an effect in real life.
 - The insurance plan, bank costs and rules are simplified and do not represent any company's product.
@@ -226,6 +259,9 @@ The original design was much wider than the current code. This table shows what 
 
 - Phillips, P. J. et al. (2021). [Four Principles of Explainable Artificial Intelligence](https://www.nist.gov/publications/four-principles-explainable-artificial-intelligence). NIST IR 8312. Used as a guide for the design.
 - [Right Reason, Wrong Advice](https://arxiv.org/abs/2611.21545) (2026), arXiv preprint. The reason for testing explanations by their outcome.
+- Bilbo, L. et al. (2026). [Technical requirements for a computable payer-provider contract](https://hmpi.org/wp-content/uploads/2026/02/Appendix-Technical-Requirements-for-a-Computable-PayerProvider-Contract-Digital-Adjudication-Platform-01292026-002.pdf). A specific agreement comes before a general rule, and a log names the rule that was used.
+- [Why run shadow adjudication?](https://cloudhealthoffice.com/insights/cms-0057-f/why-shadow-adjudication) A company page on re-running claims next to the main system. The work list with amounts paid too much and too little follows the same idea.
+- [Colorado SB26-189](https://leg.colorado.gov/bills/sb26-189). It asks for the system's role in an adverse decision to be explained and allows a human review. The two fields in the decision record come from here. This is not a statement of compliance.
 - Lundberg, S. M. and Lee, S.-I. (2017). [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874). NeurIPS.
 - Hou, Y. et al. (2024). [Bridging Language and Items for Retrieval and Recommendation](https://arxiv.org/abs/2403.03952). Source of the Amazon Reviews 2023 dataset.
 - Zinkevich, M. [Rules of Machine Learning](https://developers.google.com/machine-learning/guides/rules-of-ml). Rule 32 is about training and serving skew.

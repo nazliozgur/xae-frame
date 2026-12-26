@@ -4,13 +4,14 @@ The rates are assumptions, not industry statistics.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import List
 
 import numpy as np
 import pandas as pd
 
-from src.claims.engine import PLAN, Claim
+from src.claims.engine import INSTITUTIONS, PARENT, PLAN, Claim
 
 PROCEDURES = {
     "Ayakta tedavi": {"Uzman muayenesi": 2200, "Kan tahlili paketi": 1800, "Küçük müdahale": 4500, "Kontrol muayenesi": 1500},
@@ -61,4 +62,18 @@ def make_claims(n: int = 10000, seed: int = 7) -> List[Claim]:
             excluded=bool(rng.random() < 0.03), duplicate=bool(rng.random() < 0.02), personal=str(personal),
             personal_limit=float(rng.integers(1, 20) * 1000) if personal == "limitli" else 0.0,
             personal_rate=0.2 if personal == "ek katılım" else 0.0))
+    return out
+
+
+def add_provision_fields(claims: List[Claim], seed: int = 107) -> List[Claim]:
+    """Add institution, product, parent limit and later events, for checking another system's decisions."""
+    rng = np.random.default_rng(seed)
+    names, out = list(INSTITUTIONS), []
+    for c in claims:
+        parent = PARENT[c.coverage][1]
+        others = parent * (1.0 if rng.random() < 0.03 else rng.beta(1.2, 3))
+        events = [("provizyon",), ("provizyon", "güncelleme"), ("provizyon", "iptal")][rng.choice(3, p=[.8, .12, .08])]
+        out.append(replace(
+            c, institution=str(rng.choice(names)) if c.in_network else "", product=str(rng.choice(["ÖSS", "TSS"], p=[.6, .4])),
+            parent_used=round(min(parent, c.used + others), 2), events=events))
     return out

@@ -1,0 +1,97 @@
+"""Checks the fictional decision service with the shared core. Run as a module to print the measurement."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, replace
+from datetime import timedelta
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Tuple
+
+from src.claims.decision_service import FAULTS, PROVISION, QUERY, run
+from src.claims.engine import PLAN, Claim, decide, find_reasons
+from src.claims.synthetic import add_provision_fields, make_claims
+from src.core import audit as core
+
+Service = Callable[[Claim, str], Dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class Audit:
+    result: str
+    checks: Tuple[core.Check, ...]
+    stated: Dict[str, Any]
+    expected: Optional[Dict[str, Any]]
+
+    @property
+    def difference(self) -> float:
+        """Paid by the system minus expected by the rules. Zero if the rules give no single answer."""
+        gap = round(self.stated["payable"] - self.expected["payable"], 2) if self.expected else 0.0
+        return gap if abs(gap) > 0.011 else 0.0
+
+
+def expected(c: Claim) -> Optional[Dict[str, Any]]:
+    d = decide(c)
+    if d.denied:
+        return {"blocked": True, "payable": 0.0, "limit_drawn": 0.0}
+    if d.undecided:
+        return None
+    cancelled = c.events[-1] == "iptal"
+    return {"blocked": False, "exception": d.exception or "plan", "rate": d.copay_rate, "approved": d.eligible,
+            "payable": 0.0 if cancelled else d.payable, "limit_drawn": 0.0 if cancelled else d.eligible}
+
+
+def clear(c: Claim, code: str) -> Claim:
+    """Switch one denial condition off. This is only for testing a reason, it is not advice to anyone."""
+    if code == "police":
+        waiting = any(r.code == "bekleme" for r in find_reasons(c))
+        return replace(c, policy_start=c.service_date - timedelta(days=0 if waiting else 364), first_year=waiting)
+    return replace(c, **{
+        "genel_istisna": {"excluded": False}, "kisisel_istisna": {"personal": "yok"}, "bekleme": {"first_year": False},
+        "limit": {"used": 0.0, "parent_used": 0.0}, "mukerrer": {"duplicate": False},
+        "belge": {"documents": PLAN[c.coverage][4]}}[code])
+
+
+def audit(c: Claim, service: Service) -> Audit:
+    stated, want = service(c, PROVISION), expected(c)
+    checks = [core.compare("rules", stated, want)]
+    if stated["blocked"]:
+        only = c
+        for r in find_reasons(c):
+            if r.code != stated["reason"]:
+                only = clear(only, r.code)
+        fixed = clear(c, stated["reason"])
+        checks.append(core.check_reason("reason", lambda x: service(x, PROVISION)["blocked"], only,
+                                        clear(only, stated["reason"]), fixed, decide(fixed).denied))
+    query = service(c, QUERY)
+    checks.append(core.compare("consistency", stated, {k: query.get(k) for k in ("blocked", "exception", "payable") if k in query}))
+    return Audit(core.overall(checks), tuple(checks), stated, want)
+
+
+def service_with(faults: FrozenSet[str]) -> Service:
+    return lambda c, channel: run(c, faults, channel)
+
+
+def measure_faults(claims: List[Claim]) -> Dict[str, Dict[str, int]]:
+    """Switch the faults on one at a time and count what the checks find.
+
+    affected: the stated decision differs from the one without the fault.
+    hidden: the stated decision is the same, but the fault shows once the stated reason is fixed.
+    In the row "none" every finding would be a false alarm.
+    """
+    good, out = service_with(frozenset()), {}
+    for name in ("none", *FAULTS):
+        bad = service_with(frozenset() if name == "none" else frozenset({name}))
+        row = {"affected": 0, "found": 0, "missed": 0, "not_enough_evidence": 0, "hidden": 0}
+        for c in claims:
+            affected = any(bad(c, ch) != good(c, ch) for ch in (PROVISION, QUERY))
+            result = audit(c, bad).result
+            row["affected"] += affected
+            row["found"] += affected and result == core.DOES_NOT_HOLD
+            row["missed"] += affected and result == core.HOLDS
+            row["not_enough_evidence"] += result == core.NOT_ENOUGH
+            row["hidden"] += not affected and result == core.DOES_NOT_HOLD
+        out[name] = row
+    return out
+
+
+if __name__ == "__main__":
+    print(json.dumps(measure_faults(add_provision_fields(make_claims())), indent=1))

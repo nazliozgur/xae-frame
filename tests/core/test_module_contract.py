@@ -67,7 +67,7 @@ def test_path_label_matches_a_rerun_done_without_the_core(sample):
 
 def test_numbers_in_the_readme():
     assert measure(CLAIMS, make_claims(10000, 7)) == {
-        "cases": 10000, "blocked": 3444, "verified": 2061, "insufficient": 0, "no_path": 1383, "first_reason_fails": 92}
+        "cases": 10000, "blocked": 3444, "verified": 1721, "insufficient": 0, "no_path": 1723, "first_reason_fails": 29}
     assert measure(PROFITABILITY, make_customers(10000, 7)) == {
         "cases": 10000, "blocked": 3360, "verified": 2350, "insufficient": 838, "no_path": 172, "first_reason_fails": 658}
 
