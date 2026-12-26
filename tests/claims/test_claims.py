@@ -6,8 +6,9 @@ import pytest
 
 from src.claims.engine import PLAN, Claim, apply_fix, decide
 from src.claims.evaluate import evaluate_amounts, evaluate_explanations
-from src.claims.explain import explain, follow
+from src.claims.explain import CLAIMS, explain, follow
 from src.claims.synthetic import make_claims, make_history
+from src.core.explain import measure
 
 BASE = Claim("T1", date(2026, 9, 1), date(2026, 3, 1), False, "Ayakta tedavi", "Uzman muayenesi", 2000, True, 0,
              PLAN["Ayakta tedavi"][4])
@@ -25,7 +26,7 @@ def test_copay_is_taken_from_eligible_not_requested_amount():
 
 def test_personal_limit_and_extra_copay():
     assert decide(replace(BASE, personal="limitli", personal_limit=500)).payable == 400
-    assert decide(replace(BASE, personal="ek katılım", personal_rate=0.2)).payable == 1200
+    assert decide(replace(BASE, personal="ek katılım", personal_rate=0.2)).payable == 1280  # 2000 - 400 - 320
 
 
 def test_all_reasons_are_reported():
@@ -52,11 +53,36 @@ def test_waiting_only_in_first_year():
     assert decide(replace(c, first_year=True)).reasons[0].code == "bekleme"
 
 
-def test_waiting_as_long_as_policy_needs_renewal():
-    """Regression: the first version suggested a date after the policy had ended."""
+def test_used_up_limit_is_not_fixed_by_renewal():
+    """A renewed policy is a new policy. This claim stays with the policy that covers its service date."""
+    c = replace(BASE, used=30000)
+    d = decide(c)
+    assert [(r.code, r.fixable) for r in d.reasons] == [("limit", False)]
+    assert explain(c, d)["path"] == "yok"
+    assert apply_fix(c, "limit") is None
+
+
+def test_waiting_as_long_as_the_policy_is_not_fixed_by_renewal():
     c = replace(BASE, coverage="Doğum", documents=PLAN["Doğum"][4], first_year=True)
-    assert explain(c, decide(c))["path"] == "doğrulandı"
-    assert "yenilenirse" in decide(c).reasons[0].action
+    d = decide(c)
+    assert [(r.code, r.fixable) for r in d.reasons] == [("bekleme", False)]
+    assert explain(c, d)["path"] == "yok"
+
+
+def test_waiting_that_ends_later_is_not_a_fix():
+    """The treatment keeps its date, so a waiting period that ends next month changes nothing for it."""
+    c = replace(BASE, coverage="Fizik tedavi", documents=PLAN["Fizik tedavi"][4], first_year=True,
+                service_date=date(2026, 5, 1))
+    assert explain(c, decide(c))["path"] == "yok"
+    assert apply_fix(c, "bekleme") is None
+
+
+def test_no_fix_moves_a_claim_to_another_policy():
+    for c in make_claims(3000, 11):
+        for r in decide(c).reasons:
+            fixed = apply_fix(c, r.code)
+            assert fixed is None or (fixed.policy_start, fixed.used, fixed.service_date) == \
+                (c.policy_start, c.used, c.service_date), r.code
 
 
 @pytest.mark.parametrize("seed", [7, 8, 9])
@@ -64,6 +90,13 @@ def test_no_suggested_path_ends_in_denial(seed):
     r = evaluate_explanations(make_claims(3000, seed))
     assert "yetersiz" not in r["full_paths"]
     assert sum(r["full_paths"].values()) == r["denied"]
+
+
+def test_demo_and_core_count_the_same_way():
+    """Both rows of the results table must describe the same claims."""
+    cases = make_claims(10000, 7)
+    r, m = evaluate_explanations(cases), measure(CLAIMS, cases)
+    assert (r["single_advised"], r["single_denied_again"]) == (m["verified"], m["first_reason_fails"])
 
 
 def test_payment_invariants():

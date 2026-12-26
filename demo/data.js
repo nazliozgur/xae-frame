@@ -53,6 +53,230 @@ const DATA = {
    ]
   }
  },
+ "parent": {
+  "Ayakta tedavi": {
+   "name": "Ayakta teşhis ve tedavi",
+   "limit": 60000
+  },
+  "Görüntüleme": {
+   "name": "Ayakta teşhis ve tedavi",
+   "limit": 60000
+  },
+  "Fizik tedavi": {
+   "name": "Ayakta teşhis ve tedavi",
+   "limit": 60000
+  },
+  "Yatarak tedavi": {
+   "name": "Yatarak teşhis ve tedavi",
+   "limit": 600000
+  },
+  "Doğum": {
+   "name": "Yatarak teşhis ve tedavi",
+   "limit": 600000
+  }
+ },
+ "institutions": {
+  "K-101": {
+   "group": "G-1",
+   "since": "2024-01-01"
+  },
+  "K-102": {
+   "group": "G-1",
+   "since": "2026-07-01"
+  },
+  "K-201": {
+   "group": "G-2",
+   "since": "2024-01-01"
+  },
+  "K-202": {
+   "group": "G-2",
+   "since": "2026-10-01"
+  },
+  "K-301": {
+   "group": "",
+   "since": "2024-01-01"
+  }
+ },
+ "exceptions": [
+  {
+   "id": "IST-01",
+   "scope": "kurum grubu",
+   "target": "G-1",
+   "product": "",
+   "coverages": [
+    "Ayakta tedavi",
+    "Görüntüleme",
+    "Fizik tedavi"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.15,
+   "priority": 20
+  },
+  {
+   "id": "IST-02",
+   "scope": "kurum",
+   "target": "K-101",
+   "product": "",
+   "coverages": [
+    "Ayakta tedavi",
+    "Görüntüleme",
+    "Fizik tedavi"
+   ],
+   "start": "2026-06-01",
+   "end": "2026-12-31",
+   "rate": 0.1,
+   "priority": 10
+  },
+  {
+   "id": "IST-03",
+   "scope": "kurum",
+   "target": "K-102",
+   "product": "TSS",
+   "coverages": [],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.0,
+   "priority": 10
+  },
+  {
+   "id": "IST-04",
+   "scope": "kurum grubu",
+   "target": "G-2",
+   "product": "",
+   "coverages": [
+    "Görüntüleme"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.1,
+   "priority": 20
+  },
+  {
+   "id": "IST-05",
+   "scope": "kurum grubu",
+   "target": "G-2",
+   "product": "",
+   "coverages": [
+    "Görüntüleme"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.15,
+   "priority": 30
+  },
+  {
+   "id": "IST-06",
+   "scope": "kurum",
+   "target": "K-201",
+   "product": "",
+   "coverages": [
+    "Fizik tedavi"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-09-30",
+   "rate": 0.05,
+   "priority": 10
+  },
+  {
+   "id": "IST-07",
+   "scope": "kurum",
+   "target": "K-301",
+   "product": "",
+   "coverages": [
+    "Ayakta tedavi"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.05,
+   "priority": 10
+  },
+  {
+   "id": "IST-08",
+   "scope": "kurum",
+   "target": "K-301",
+   "product": "",
+   "coverages": [
+    "Ayakta tedavi"
+   ],
+   "start": "2026-01-01",
+   "end": "2026-12-31",
+   "rate": 0.1,
+   "priority": 10
+  }
+ ],
+ "audit": {
+  "none": {
+   "affected": 0,
+   "found": 0,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "wrong_exception": {
+   "affected": 1321,
+   "found": 844,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "network_date": {
+   "affected": 1045,
+   "found": 1045,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "product": {
+   "affected": 280,
+   "found": 280,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "parent_limit": {
+   "affected": 615,
+   "found": 611,
+   "missed": 1,
+   "not_enough_evidence": 477,
+   "hidden": 43
+  },
+  "added_rates": {
+   "affected": 203,
+   "found": 180,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "cancelled_stays": {
+   "affected": 530,
+   "found": 484,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "update_twice": {
+   "affected": 759,
+   "found": 706,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  },
+  "query_differs": {
+   "affected": 1321,
+   "found": 1321,
+   "missed": 0,
+   "not_enough_evidence": 0,
+   "hidden": 0
+  },
+  "wrong_reason": {
+   "affected": 3747,
+   "found": 3747,
+   "missed": 0,
+   "not_enough_evidence": 477,
+   "hidden": 0
+  }
+ },
  "model": {
   "procedure": {
    "Apandisit ameliyatı": 2.03685957,
@@ -105,13 +329,13 @@ const DATA = {
   },
   "denied": 3444,
   "multi_reason": 460,
-  "single_advised": 2692,
-  "single_denied_again": 249,
-  "single_advised_multi": 253,
-  "single_denied_again_multi": 249,
+  "single_advised": 1721,
+  "single_denied_again": 29,
+  "single_advised_multi": 29,
+  "single_denied_again_multi": 29,
   "full_paths": {
-   "doğrulandı": 2692,
-   "yok": 752
+   "yok": 1723,
+   "doğrulandı": 1721
   }
  }
 };

@@ -1,11 +1,11 @@
 # ADR 2: Check decisions made by another system
 
-**Status:** Accepted as the target. Only part of check 2 is built.
+**Status:** Accepted. The three checks run on a fictional service inside this repository (26 December 2026). A system outside it has not been tried.
 **Date:** 25 December 2026
 
 ## Context
 
-Today each module in this repository makes the decision and explains it. Institutions already have systems that decide. A tool that can only explain its own decisions is of little use to them.
+When this was written, each module in this repository made the decision and explained it. Institutions already have systems that decide. A tool that can only explain its own decisions is of little use to them.
 
 ## Decision
 
@@ -13,9 +13,9 @@ XAE-Frame does not make the decision. It receives a decision and its reason from
 
 | Check | Question | Today |
 |---|---|---|
-| 1. Rules | Does the decision follow the institution's rules? | Not built |
-| 2. Reason | If the condition named in the reason changes, does the decision change? | Built for modules inside this repository (`src/core/explain.py`) |
-| 3. Consistency | Do similar cases, and different versions of the rules, get consistent decisions? | Not built |
+| 1. Rules | Does the decision follow the institution's rules? | Built for health insurance (`src/core/audit.py`, `src/claims/audit.py`) |
+| 2. Reason | If the condition named in the reason changes, does the decision change? | Built. The stated reason alone must block the case, removing it must clear it, and no other reason may be overlooked |
+| 3. Consistency | Do similar cases, and different versions of the rules, get consistent decisions? | Built only for the query and the provision of the same case |
 
 Each check ends in one of three results: **holds**, **does not hold**, **not enough evidence**. The result is stored with its evidence and goes to an expert, who decides.
 
@@ -25,6 +25,7 @@ If a value is missing, or the other system cannot be run again, neither "holds" 
 
 ## Consequences
 
+- The service that is checked shares only its plan data with the rules that check it. If both used the same functions, the same mistake would hide in both.
 - The core needs a way to call a decision system it does not own. The current `Module` record takes Python functions, so a separate service can sit behind `decide`, but this has not been tried.
 - Evidence has to include what was changed, both decisions, and the version of the rules.
 - Check 2 needs a system that can be run again without side effects.

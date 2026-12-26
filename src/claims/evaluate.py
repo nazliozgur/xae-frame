@@ -19,8 +19,8 @@ def evaluate_explanations(claims: List[Claim]) -> Dict[str, object]:
     multi = [x for x in denied if len(x[1].reasons) > 1]
 
     def single(rows):
-        """Explanation that names only the first reason; follow it if it can be fixed."""
-        advised = [(c, follow(c, d.reasons[:1])) for c, d in rows if d.reasons[0].fixable]
+        """Explanation that names only the first reason, followed where every reason can be fixed."""
+        advised = [(c, follow(c, d.reasons[:1])) for c, d in rows if all(r.fixable for r in d.reasons)]
         return len(advised), sum(a.denied for _, a in advised)
 
     paths = Counter(explain(c, d)["path"] for c, d in denied)

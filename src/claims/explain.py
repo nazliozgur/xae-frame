@@ -6,8 +6,7 @@ from typing import Dict, List, Optional
 from src.claims.engine import Claim, Decision, apply_fix, decide
 from src.core import explain as core
 
-# Limit goes last: a renewed period also changes the waiting period.
-CLAIMS = core.Module("claims", decide, apply_fix, ("belge", "mukerrer", "bekleme", "limit"))
+CLAIMS = core.Module("claims", decide, apply_fix, ("belge", "mukerrer"))
 
 LABELS = {core.NOT_NEEDED: "gerekmiyor", core.VERIFIED: "doğrulandı", core.INSUFFICIENT: "yetersiz", core.NO_PATH: "yok"}
 
