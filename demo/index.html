@@ -2,8 +2,13 @@
 <html lang="tr"><head><meta charset="utf-8"><title>XAE-Frame Hasar</title>
 <meta name="claude:search" content="XAE-Frame Hasar, sağlık sigortası hasar dosyaları için karar destek uygulaması demosu. İş listesinden dosya açılır, sekiz kontrolün sonucu, ödeme hesabı, engellerin giderilme senaryoları ve sigortalı bildirimi görülür, uzman kararı kaydedilir. Kurumsal lacivert menü ve tablo düzeni vardır. Veriler kurgusaldır.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(fonts/plex-latin-ext-400.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(fonts/plex-latin-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(fonts/plex-latin-ext-500.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(fonts/plex-latin-500.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(fonts/plex-latin-ext-600.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(fonts/plex-latin-600.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212}
 :root{color-scheme:light dark;--nav:#10243a;--navink:#c9d5e3;--bg:light-dark(#f4f6f8,#0f1620);--sheet:light-dark(#fff,#17212e);--ink:light-dark(#16222f,#e7edf4);--soft:light-dark(#5a6878,#9fb0c2);--line:light-dark(#dde3ea,#2a3747);--hair:light-dark(#eaeef2,#223040);--pri:light-dark(#0f5c73,#7cc4da);--onpri:light-dark(#fff,#0c1a22);--bad:light-dark(#a3242d,#ff9d9f);--badbg:light-dark(#fbeced,#3a1d22);--warn:light-dark(#7d5200,#eec277);--warnbg:light-dark(#fcf2dc,#35290f);--ok:light-dark(#1b6642,#86d6ab);--okbg:light-dark(#e7f3ec,#15301f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -91,13 +96,16 @@ function checks(c,d){
  row('belge','Belgeler',`${p.docs.length-miss.length}/${p.docs.length} belge`,'',`Eksik: ${miss.join(', ')}`),
  row('tutar','Tutar uygunluğu',`Beklenen ${tl(d.a.expected)}`,'','',d.a.unusual&&`Talep, benzer işlemlerin ${(c.amount/d.a.expected).toLocaleString('tr-TR',{maximumFractionDigits:1})} katı`)]}
 const TXT=(c,k)=>({police:'Hizmet tarihi, poliçenizin yürürlükte olduğu dönemin dışındadır.',genel_istisna:'İşlem, poliçenizin genel istisnaları arasındadır.',kisisel_istisna:'Rahatsızlık, poliçenizdeki kişisel istisna kapsamındadır.',bekleme:`${c.coverage} teminatı için bekleme süresi ${trDate(addDays(c.policy_start,DATA.plan[c.coverage].wait))} tarihinde sona ermektedir.`,limit:`${c.coverage} teminatının yıllık limiti kullanılmıştır. Limit, poliçe yenilendiğinde ${trDate(policyEnd(c))} tarihinde yeniden açılır.`,mukerrer:'Aynı fatura için daha önce işlem yapılmıştır.',belge:`Eksik belge: ${missingDocs(c).join(', ')}.`}[k]);
+const noWay=R=>{const no=f=>R.flatMap((r,i)=>r.fixable===f?[i+1]:[]),say=a=>`${a.join(' ve ')} numaralı ${a.length>1?'nedenler':'neden'}`,a=no(true),b=no(false);
+ return a.length?`${say(a)} giderilse bile ${say(b)} belge veya tarih değişikliğiyle ortadan kalkmamaktadır.`:'Bu durum belge veya tarih değişikliğiyle giderilememektedir.'};
 function letter(c,d,all){
  const L=[`Sayın ${c.who}`,`${c.id} numaralı dosyanızda yer alan ${trDate(c.service_date)} tarihli ${c.procedure.toLocaleLowerCase('tr-TR').replace(/^mr$/,'MR')} talebiniz değerlendirilmiştir.`];
  if(d.reasons.length){L.push('Talebiniz aşağıdaki '+(d.reasons.length>1?'nedenlerle':'nedenle')+' şu aşamada ödenememektedir:\n'+d.reasons.map((r,i)=>`${i+1}. ${TXT(c,r.code)}`).join('\n'));
-  L.push(all?`${d.reasons.length>1?'Bu koşulların tamamı':'Bu koşul'} sağlandığında ödenebilecek tutar ${tl(all.payable)} olarak hesaplanmıştır.`:'Değerlendirmeye itirazınız varsa dosyanız uzman tarafından yeniden incelenir.');
+  L.push(all?`${d.reasons.length>1?'Bu koşulların tamamı':'Bu koşul'} sağlandığında ödenebilecek tutar ${tl(all.payable)} olarak hesaplanmıştır.`:noWay(d.reasons));
   if(d.reasons.some(r=>r.code==='bekleme'))L.push('Bu bilgilendirme tedavi zamanlaması için bir öneri değildir. Tedavinizi lütfen hekiminizle planlayınız.')}
  else if(d.outcome==='Uzman incelemesi')L.push('Fatura tutarı ayrıca incelenmektedir. İnceleme tamamlandığında tarafınıza bilgi verilecektir.');
  else{if(d.overLimit>0)L.push(`Talebin ${tl(d.overLimit)} tutarındaki kısmı limit nedeniyle karşılanamamaktadır.`);L.push(`Katılım payınız ${tl(d.copay)}, ödenecek tutar ${tl(d.payable)}.`)}
+ if(d.reasons.length||d.overLimit>0)L.push('Değerlendirme uzman onayıyla kesinleşir. Sonuca yazılı olarak itiraz edebilirsiniz. Sigorta Tahkim Komisyonuna ve yetkili mahkemeye başvuru haklarınız saklıdır.');
  L.push('Saygılarımızla');return L.join('\n\n')}
 function calc(c,d){const o=[['Fatura tutarı',c.amount,0,c.amount,'']];let x=c.amount;const m=(n,v)=>{if(v>.5){o.push([n,-v,x-v,v,'m']);x-=v}};m('Teminat limitini aşan kısım',c.amount-d.afterLimit);m('Kişisel istisna limitini aşan kısım',d.afterLimit-d.eligible);m(`Katılım payı (${pc(d.rate)})`,d.copay);if(d.reasons.length)m('Engel nedeniyle ödenmeyen',x);o.push(['Önerilen ödeme',d.payable,0,d.payable,'t']);return o}
 

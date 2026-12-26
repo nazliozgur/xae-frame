@@ -1,25 +1,65 @@
 # XAE-Frame
 
-**Explanations that are tested, not just displayed.**
+**Checks whether the reason given for an automated decision holds.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 
-XAE-Frame is an explainable AI project about one question: if a person does what an explanation tells them to do, does the decision actually change?
+When a system makes a decision, it usually shows a reason. XAE-Frame starts from one question: if the reason is removed, does the decision actually change? It changes the case, runs the decision again and reports what happened.
 
-The core is separate from the subject it works on. A module supplies the data, rules and possible fixes; the core reports every reason, tries the fixes and shows what holds. The first module is health insurance claims. A draft module for bank customer profitability tests whether the same core works elsewhere.
+The core is separate from the subject it works on. A module supplies the decision, its reasons and the possible fixes. Two modules run on the same core today and pass the same tests.
 
-It started as a graduation project for the M.Sc. in Management Information Systems at Istanbul University. The first chapter studied personalization on Amazon reviews. The second chapter applies what came out of it to health insurance claims, where a wrong or incomplete explanation costs someone time and money.
+XAE-Frame started as a graduation project for the M.Sc. in Management Information Systems at Istanbul University. The first chapter studied personalization on Amazon reviews. The second moved to decisions that affect a person, where a wrong or incomplete explanation costs time and money.
 
-> **Status: working prototype.** Nothing here is production software, and nothing here has been certified against a standard or regulation. All insurance and bank data, rules, prices and people in this repository are fictional.
+> **Status: working prototype.** This is not production software, and it has not been assessed against any standard or regulation. The Amazon reviews are public data. Everything else (cases, rules, prices, people) is fictional.
 
-![Claim decision explainer](docs/figures/demo/claims_demo.png)
+## What works today and what is the target
 
-## Try the demo
+In the target design another system makes the decision: a rule engine or a decision service. XAE-Frame takes the decision and its reason, runs three checks and passes the result to an expert, who has the final say.
+
+```mermaid
+flowchart LR
+    A[Decision system] -->|decision and reason| B[XAE-Frame core]
+    B --> C[1. Does it follow the rules?]
+    B --> D[2. Does the reason hold?]
+    B --> E[3. Is it consistent?]
+    C --> F[Result with evidence]
+    D --> F
+    E --> F
+    F --> G[Expert decides]
+```
+
+| Part | Today | Target |
+|---|---|---|
+| Where the decision comes from | Modules inside this repository | A separate system |
+| 1. Does the decision follow the institution's rules? | Not built | Compare the decision with the rules |
+| 2. Does the reason hold? | Works for the two modules: fix the reasons, run the decision again | The same check on a separate system |
+| 3. Is the decision consistent across similar cases and versions? | Not built | Compare similar cases and rule versions |
+| Result | Whether the suggested fixes clear the case, or no fix exists | Holds, does not hold, or not enough evidence |
+| Evidence | Shown on the screen, lost when the page is closed | Stored with the result |
+| Final decision | The expert, in the demo | The expert |
+
+Machine learning models and AI agents as decision systems come after the first release. The design is described in [`docs/architecture/0002-check-decisions-from-outside.md`](docs/architecture/0002-check-decisions-from-outside.md).
+
+## First example: health insurance claims
+
+A claim can be blocked for several reasons at once: a missing document, a waiting period, an exhausted limit. An explanation that names only the first reason is true, but it can send the person back for a second denial.
+
+For this example the module does three things:
+
+1. It reports **every** blocking reason, not only the first.
+2. It applies the suggested fix and **runs the decision again** before showing it.
+3. If no fix exists, it says so.
+
+A denial is always a suggestion for an expert to review.
+
+### Try the demo
 
 No installation is needed. Download the repository and open `demo/index.html` in a browser. The interface is in Turkish.
 
-The demo looks like the screen a claims expert would use:
+![Claims work list and claim page](docs/figures/demo/claims_demo.png)
+
+The demo has the parts a claims expert would work with:
 
 - **Work list:** 14 sample claims with the suggested outcome, the findings and the payment.
 - **Claim page:** eight checks with the value they are based on, the payment calculation and the letter to the insured person.
@@ -27,18 +67,6 @@ The demo looks like the screen a claims expert would use:
 - **Decision:** the expert approves, forwards or rejects the suggestion and can add a note.
 
 Claim fields are typed in, not read from documents. The history is lost when the page is closed.
-
-## The problem
-
-A claim can be blocked for several reasons at once: a missing document, a waiting period, an exhausted limit. An explanation that names only the first reason is true, but it can send the person back for a second denial.
-
-XAE-Frame therefore does three things:
-
-1. It reports **every** blocking reason, not only the first.
-2. It applies the suggested fix and **runs the decision again** before showing it.
-3. If no fix exists, it says so.
-
-The system only suggests. A denial is always a suggestion for an expert to review.
 
 ## Results so far
 
@@ -68,7 +96,7 @@ A small additive model also flags unusual amounts for expert review. On a later 
 | All steps applied, still a loss | 838 |
 | No ready fix | 172 |
 
-This module is not part of the demo, has no Python version yet and has not been reviewed by a banking expert.
+This module is not part of the demo and has not been reviewed by a banking expert.
 
 ### Chapter 1: Amazon reviews
 
@@ -88,6 +116,8 @@ This is why the project moved from recommending products to explaining decisions
 
 ## How it works
 
+The drawing shows the claims module. The two steps after "All reasons" belong to the shared core.
+
 ```mermaid
 flowchart LR
     A[Claim file] --> B[Coverage rules]
@@ -102,23 +132,50 @@ flowchart LR
 
 | Part | File |
 |---|---|
-| Rules, decision and fixes | `src/claims/engine.py` |
-| Explanation and re-run | `src/claims/explain.py` |
+| Shared core: all reasons, fixes, re-run | `src/core/explain.py` |
+| Claims rules, decision and fixes | `src/claims/engine.py` |
+| Claims module connected to the core | `src/claims/explain.py` |
 | Synthetic claims and price history | `src/claims/synthetic.py` |
 | Expected amount model | `src/claims/amount_model.py` |
 | Measurements | `src/claims/evaluate.py` |
-| Browser demo | `demo/index.html`, `demo/engine.js` |
-| Draft profitability module | `drafts/profitability.js` |
+| Browser demo, with a JavaScript copy of the claims engine | `demo/index.html`, `demo/engine.js` |
+| Draft profitability module | `drafts/profitability.py` |
+| Threshold checks: data quality, fairness, fidelity | `src/compliance/governance.py` |
+| Tests that every module must pass | `tests/core/test_module_contract.py` |
 | Amazon analysis | `notebooks/01_EDA_v3.6_.ipynb`, `scripts/amazon_signal_check.py` |
+
+### Adding a module
+
+A module gives the core four things: a name, a function that decides, a function that applies a fix, and the order of the fixes.
+
+```python
+from src.core.explain import Module, explain
+
+module = Module("claims", decide, apply_fix, ("belge", "mukerrer", "bekleme", "limit"))
+result = explain(module, case)
+result.decision.reasons   # every reason
+result.path               # verified, insufficient, no_path or not_needed
+```
+
+The reasoning behind this split is in [`docs/architecture/0001-shared-core.md`](docs/architecture/0001-shared-core.md).
+
+## Where the data goes
+
+Claims contain health data, so the project follows one rule: the core must work without sending a claim to an outside service.
+
+- The rules, the amount model and the demo run on the user's own machine. A test checks that the demo makes no outside requests.
+- No language model is used today. If one is added, for example to read documents, it has to be optional and replaceable, so that an institution can run it inside its own environment.
+
+This is a design rule, not a statement of legal compliance.
 
 ## Reproduce the results
 
 ```bash
-git clone https://github.com/nazliozgur/xai-personalization-framework.git
-cd xai-personalization-framework
+git clone https://github.com/nazliozgur/xae-frame.git
+cd xae-frame
 pip install -r requirements-claims.txt
 
-python -m pytest tests                 # rules, explanations, data and model
+python -m pytest tests                 # core, modules, data and model
 python -m src.claims.export_demo       # prints the numbers above, writes demo/data.js
 python -m tests.claims.parity          # Python and browser engines agree (needs Node.js)
 ```
@@ -145,20 +202,25 @@ The original design was much wider than the current code. This table shows what 
 - [x] Claim rules, full explanations and browser demo on synthetic data
 - [x] Work list, claim page, expert decision and history in the demo
 - [x] Draft second module on the same core
-- [ ] Move the shared core out of the claims module
+- [x] Shared core moved out of the claims module, both modules pass the same tests
+- [x] Threshold checks that make no compliance claim
+- [ ] Repair the Amazon chapter: frequency features, fidelity check, missing dashboard files
+- [ ] Look for the smallest set of fixes that is enough
 - [ ] Reading claim documents and showing the evidence behind each field
+- [ ] The three checks on a decision system outside this repository
 - [ ] Bias and drift checks
 - [ ] A small test with people: do they understand the explanation and act on it correctly?
 
 ## Limits
 
+- The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 32 of the 2,692 claims above, one fix also removed another reason.
 - Synthetic data can show that the logic works. It cannot show an effect in real life.
 - The insurance plan, bank costs and rules are simplified and do not represent any company's product.
 - A waiting period in an explanation is never advice to delay treatment.
 
 ## References
 
-- Phillips, P. J. et al. (2020). [Four Principles of Explainable Artificial Intelligence](https://www.nist.gov/publications/four-principles-explainable-artificial-intelligence). NIST IR 8312. Used as a guide for the design.
+- Phillips, P. J. et al. (2021). [Four Principles of Explainable Artificial Intelligence](https://www.nist.gov/publications/four-principles-explainable-artificial-intelligence). NIST IR 8312. Used as a guide for the design.
 - [Right Reason, Wrong Advice](https://arxiv.org/abs/2611.21545) (2026), arXiv preprint. The reason for testing explanations by their outcome.
 - Lundberg, S. M. and Lee, S.-I. (2017). [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874). NeurIPS.
 - Hou, Y. et al. (2024). [Bridging Language and Items for Retrieval and Recommendation](https://arxiv.org/abs/2403.03952). Source of the Amazon Reviews 2023 dataset.
