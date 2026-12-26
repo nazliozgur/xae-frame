@@ -23,7 +23,9 @@ class Audit:
 
     @property
     def difference(self) -> float:
-        """Paid by the system minus expected by the rules. Zero if the rules give no single answer."""
+        """Paid by the system minus expected by the rules. Zero if the rules give no single answer.
+
+        One cent is treated as rounding, like in core.compare, so both always agree."""
         gap = round(self.stated["payable"] - self.expected["payable"], 2) if self.expected else 0.0
         return gap if abs(gap) > 0.011 else 0.0
 

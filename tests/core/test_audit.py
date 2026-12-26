@@ -35,3 +35,11 @@ def test_a_system_that_cannot_be_run_again_gives_no_evidence():
 def test_overall_result():
     ok, bad, none = Check("x", HOLDS), Check("x", DOES_NOT_HOLD), Check("x", NOT_ENOUGH)
     assert [overall(x) for x in ([ok, ok], [ok, none], [none, bad], [])] == [HOLDS, NOT_ENOUGH, DOES_NOT_HOLD, NOT_ENOUGH]
+
+
+def test_no_answer_after_the_fix_is_not_reported_as_holding():
+    """The system answers for the first two runs but not for the case without the stated reason."""
+    answers = {"only": True, "none": False, "fixed": None}
+    assert check_reason("reason", answers.get, "only", "none", "fixed", True).result == NOT_ENOUGH
+    answers["only"] = False
+    assert check_reason("reason", answers.get, "only", "none", "fixed", True).result == DOES_NOT_HOLD

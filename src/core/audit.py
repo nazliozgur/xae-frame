@@ -49,7 +49,8 @@ def check_reason(name: str, blocked: Callable[[Any], Optional[bool]], only_reaso
     evidence = tuple(e for e in (("blocked_with_reason_only", with_it, True), ("blocked_without_reason", without_it, False),
                                  ("blocked_after_fix", after, fixed_expected))
                      if None not in e and e[1] != e[2])
-    return Check(name, DOES_NOT_HOLD if evidence else HOLDS, evidence)
+    unknown = after is None or fixed_expected is None
+    return Check(name, DOES_NOT_HOLD if evidence else NOT_ENOUGH if unknown else HOLDS, evidence)
 
 
 def overall(checks: Iterable[Check]) -> str:
