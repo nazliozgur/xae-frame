@@ -5,8 +5,9 @@ the other system and does not decide the case. Each check ends in one of three r
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping, Optional, Tuple
+from dataclasses import dataclass, replace
+from datetime import date
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Tuple
 
 HOLDS = "holds"
 DOES_NOT_HOLD = "does_not_hold"
@@ -14,10 +15,25 @@ NOT_ENOUGH = "not_enough_evidence"
 
 
 @dataclass(frozen=True)
+class Basis:
+    """What a result rests on: a rule of the institution, its version and the days it applies to."""
+    id: str
+    version: str
+    valid_from: date
+    valid_to: Optional[date] = None     # last day, None if it still applies
+    name: str = ""
+
+    def covers(self, day: date) -> bool:
+        return self.valid_from <= day and (self.valid_to is None or day <= self.valid_to)
+
+
+@dataclass(frozen=True)
 class Check:
     name: str
     result: str
     evidence: Tuple[Tuple[str, Any, Any], ...] = ()   # (field, stated, expected), only where they differ or one is missing
+    basis: Tuple[Basis, ...] = ()
+    no_basis: Tuple[str, ...] = ()      # rules that were needed but not found for that day
 
 
 def _same(a: Any, b: Any, tolerance: float) -> bool:
@@ -51,6 +67,28 @@ def check_reason(name: str, blocked: Callable[[Any], Optional[bool]], only_reaso
                      if None not in e and e[1] != e[2])
     unknown = after is None or fixed_expected is None
     return Check(name, DOES_NOT_HOLD if evidence else NOT_ENOUGH if unknown else HOLDS, evidence)
+
+
+def in_force(rule_id: str, rules: Sequence[Basis], day: date) -> Optional[Basis]:
+    """The version that applies on that day. None if there is no version, or more than one."""
+    versions = [r for r in rules if r.id == rule_id and r.covers(day)]
+    return versions[0] if len(versions) == 1 else None
+
+
+def ground(check: Check, needs: Mapping[str, Iterable[str]], rules: Sequence[Basis], day: date) -> Check:
+    """Attach the rules a check rests on. Without them the result becomes "not enough evidence".
+
+    `needs` names the rules behind each compared field. A rule counts only if exactly one version covers the day.
+    A difference is kept if its own rules are known, even when a rule behind another field is missing.
+    """
+    fields = [e[0] for e in check.evidence] or list(needs)
+    found = {f: {i: in_force(i, rules, day) for i in needs.get(f, ())} or {f: None} for f in fields}
+    known = [f for f in fields if all(found[f].values())]
+    evidence = tuple(e for e in check.evidence if e[0] in known)
+    basis = tuple(dict.fromkeys(b for f in known for b in found[f].values()))
+    missing = tuple(dict.fromkeys(i for f in fields for i, b in found[f].items() if b is None))
+    proven = bool(evidence) if check.result == DOES_NOT_HOLD else bool(basis) and not missing
+    return replace(check, result=check.result if proven else NOT_ENOUGH, evidence=evidence, basis=basis, no_basis=missing)
 
 
 def overall(checks: Iterable[Check]) -> str:

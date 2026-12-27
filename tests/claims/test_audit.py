@@ -7,6 +7,7 @@ import pytest
 from src.claims.audit import audit, clear, measure_faults, service_with
 from src.claims.decision_service import FAULTS
 from src.claims.engine import PLAN, Claim, choose_exception, decide, find_reasons
+from src.claims.rules import RULES
 from src.claims.synthetic import add_provision_fields, make_claims
 from src.core.audit import DOES_NOT_HOLD, HOLDS, NOT_ENOUGH
 
@@ -100,3 +101,63 @@ def test_numbers_in_the_readme():
         "wrong_exception": (1321, 844, 0), "network_date": (1045, 1045, 0), "product": (280, 280, 0),
         "parent_limit": (615, 611, 1), "added_rates": (203, 180, 0), "cancelled_stays": (530, 484, 0),
         "update_twice": (759, 706, 0), "query_differs": (1321, 1321, 0), "wrong_reason": (3747, 3747, 0)}
+
+
+def without(*ids):
+    return [r for r in RULES if r.id not in ids]
+
+
+def test_every_check_shows_its_rules():
+    for c in add_provision_fields(make_claims(1500, 5)):
+        for k in audit(c, with_fault("wrong_reason")).checks:
+            assert k.basis and not k.no_basis, (c.id, k)
+
+
+def test_the_finding_names_the_rule_it_broke():
+    a = audit(replace(BASE, parent_used=55000), with_fault("parent_limit"))
+    assert "KURAL-05" in [b.id for b in a.checks[0].basis]
+
+
+@pytest.mark.parametrize("rule", [r.id for r in RULES])
+def test_removing_a_rule_never_leaves_a_result_that_rests_on_it(rule):
+    changed = 0
+    for i, c in enumerate(add_provision_fields(make_claims(1500, 5))):
+        service = with_fault(list(FAULTS)[i % 9])
+        full, less = audit(c, service), audit(c, service, without(rule))
+        for before, after in zip(full.checks, less.checks):
+            assert rule not in [b.id for b in after.basis]
+            if rule in after.no_basis and not after.evidence:
+                assert after.result == NOT_ENOUGH
+            changed += before.result != after.result
+    assert changed
+
+
+def test_a_clean_decision_is_not_confirmed_without_the_limit_rule():
+    assert audit(BASE, CLEAN).result == HOLDS
+    a = audit(BASE, CLEAN, without("KURAL-05"))
+    assert (a.result, a.checks[0].no_basis, a.difference) == (NOT_ENOUGH, ("KURAL-05",), 0.0)
+
+
+def test_an_amount_difference_is_not_reported_if_a_rule_behind_the_amount_is_missing():
+    a = audit(BASE, with_fault("wrong_exception"), without("KURAL-05"))
+    assert a.result == DOES_NOT_HOLD           # the exception itself is still wrong
+    assert [e[0] for e in a.checks[0].evidence] == ["exception", "rate"]
+    assert a.difference == 0.0
+
+
+def test_a_decision_from_before_the_rules_is_not_judged_with_them():
+    c = replace(BASE, service_date=date(2025, 9, 1), policy_start=date(2025, 3, 1))
+    assert audit(c, CLEAN).result == NOT_ENOUGH
+
+
+def test_each_denial_reason_has_a_rule():
+    from src.claims.rules import DENIAL
+    assert {r.code for c in make_claims(3000, 5) for r in find_reasons(c)} == set(DENIAL)
+    assert set(DENIAL.values()) <= {r.id for r in RULES}
+
+
+def test_an_amount_is_known_only_with_every_rule_behind_it():
+    assert audit(BASE, CLEAN).amount_known
+    assert not audit(BASE, with_fault("wrong_exception"), without("KURAL-05")).amount_known
+    assert audit(BASE, CLEAN, without("KURAL-13")).amount_known
+    assert not audit(replace(BASE, institution="K-301"), CLEAN).amount_known   # two exceptions tie

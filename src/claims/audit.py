@@ -4,10 +4,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from src.claims.decision_service import FAULTS, PROVISION, QUERY, run
 from src.claims.engine import PLAN, Claim, decide, find_reasons
+from src.claims.rules import DENIAL, RULES
 from src.claims.synthetic import add_provision_fields, make_claims
 from src.core import audit as core
 
@@ -20,14 +21,16 @@ class Audit:
     checks: Tuple[core.Check, ...]
     stated: Dict[str, Any]
     expected: Optional[Dict[str, Any]]
+    amount_known: bool                  # every rule behind the expected amount was in force
 
     @property
     def difference(self) -> float:
-        """Paid by the system minus expected by the rules. Zero if the rules give no single answer.
+        """Paid by the system minus expected by the rules. Zero if the amount could not be checked.
 
-        One cent is treated as rounding, like in core.compare, so both always agree."""
-        gap = round(self.stated["payable"] - self.expected["payable"], 2) if self.expected else 0.0
-        return gap if abs(gap) > 0.011 else 0.0
+        One cent is treated as rounding, like in core.compare."""
+        found = {field: (stated, want) for field, stated, want in self.checks[0].evidence}
+        stated, want = found.get("payable", (0.0, 0.0))
+        return round(stated - want, 2)
 
 
 def expected(c: Claim) -> Optional[Dict[str, Any]]:
@@ -52,20 +55,43 @@ def clear(c: Claim, code: str) -> Claim:
         "belge": {"documents": PLAN[c.coverage][4]}}[code])
 
 
-def audit(c: Claim, service: Service) -> Audit:
+def rules_behind(c: Claim, rules: Sequence[core.Basis]) -> Dict[str, List[str]]:
+    """The rules behind each field of the expected decision."""
+    d = decide(c)
+    if d.denied:
+        hits = [DENIAL[r.code] for r in d.reasons]
+        # One known reason is enough to deny, so an unknown second one does not weaken the result.
+        known = [h for h in hits if core.in_force(h, rules, c.service_date)] or hits
+        return {"blocked": known, "payable": known, "limit_drawn": known}
+    if d.undecided:
+        return {"exception": ["KURAL-09"]}
+    rate = ["KURAL-08", "KURAL-09"]
+    approved = ["KURAL-05"] + ["KURAL-03"] * (c.personal == "limitli")
+    amount = approved + rate + ["KURAL-10"] + ["KURAL-03"] * (c.personal == "ek katılım")
+    return {"blocked": list(DENIAL.values()), "exception": rate, "rate": rate, "approved": approved,
+            "payable": amount, "limit_drawn": approved + ["KURAL-11"]}
+
+
+def audit(c: Claim, service: Service, rules: Sequence[core.Basis] = RULES) -> Audit:
     stated, want = service(c, PROVISION), expected(c)
-    checks = [core.compare("rules", stated, want)]
+    needs = rules_behind(c, rules)
+    checks = [core.ground(core.compare("rules", stated, want), needs, rules, c.service_date)]
+    amount_known = want is not None and all(core.in_force(i, rules, c.service_date) for i in needs["payable"])
     if stated["blocked"]:
         only = c
         for r in find_reasons(c):
             if r.code != stated["reason"]:
                 only = clear(only, r.code)
         fixed = clear(c, stated["reason"])
-        checks.append(core.check_reason("reason", lambda x: service(x, PROVISION)["blocked"], only,
-                                        clear(only, stated["reason"]), fixed, decide(fixed).denied))
-    query = service(c, QUERY)
-    checks.append(core.compare("consistency", stated, {k: query.get(k) for k in ("blocked", "exception", "payable") if k in query}))
-    return Audit(core.overall(checks), tuple(checks), stated, want)
+        left = [DENIAL[r.code] for r in find_reasons(fixed)]
+        check = core.check_reason("reason", lambda x: service(x, PROVISION)["blocked"], only,
+                                  clear(only, stated["reason"]), fixed, bool(left))
+        own = ["KURAL-12", DENIAL[stated["reason"]]]
+        checks.append(core.ground(check, {"blocked_with_reason_only": own, "blocked_without_reason": own,
+                                          "blocked_after_fix": own + left}, rules, c.service_date))
+    query = {k: v for k, v in service(c, QUERY).items() if k in ("blocked", "exception", "payable")}
+    checks.append(core.ground(core.compare("consistency", stated, query), {k: ["KURAL-13"] for k in query}, rules, c.service_date))
+    return Audit(core.overall(checks), tuple(checks), stated, want, amount_known)
 
 
 def service_with(faults: FrozenSet[str]) -> Service:

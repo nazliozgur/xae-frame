@@ -205,6 +205,108 @@ const DATA = {
    "priority": 10
   }
  ],
+ "rules": [
+  {
+   "id": "KURAL-01",
+   "name": "Poliçe dönemi",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-02",
+   "name": "Teminat dışı hâller",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-03",
+   "name": "Kişisel istisna",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-04",
+   "name": "Bekleme süresi",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-05",
+   "name": "Teminat ve üst teminat limiti",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-06",
+   "name": "Mükerrer fatura",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-07",
+   "name": "Zorunlu evrak",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-08",
+   "name": "Network’e giriş tarihi ve plan oranı",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-09",
+   "name": "İstisna seçme sırası",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-10",
+   "name": "Hesap sırası",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-11",
+   "name": "Limitten düşme, iptal ve güncelleme",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-12",
+   "name": "Ret gerekçesinin bildirilmesi",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  },
+  {
+   "id": "KURAL-13",
+   "name": "Sorgu ile provizyonun aynı olması",
+   "version": "1.0",
+   "valid_from": "2026-01-01",
+   "valid_to": null
+  }
+ ],
+ "denial": {
+  "police": "KURAL-01",
+  "genel_istisna": "KURAL-02",
+  "kisisel_istisna": "KURAL-03",
+  "bekleme": "KURAL-04",
+  "limit": "KURAL-05",
+  "mukerrer": "KURAL-06",
+  "belge": "KURAL-07"
+ },
  "audit": {
   "none": {
    "affected": 0,

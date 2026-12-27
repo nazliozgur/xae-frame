@@ -27,7 +27,7 @@ If a value is missing, or the other system cannot be run again, neither "holds" 
 
 - The service that is checked shares only its plan data with the rules that check it. If both used the same functions, the same mistake would hide in both.
 - The core needs a way to call a decision system it does not own. The current `Module` record takes Python functions, so a separate service can sit behind `decide`, but this has not been tried.
-- Evidence has to include what was changed, both decisions, and the version of the rules.
+- Evidence has to include what was changed, both decisions, and the version of the rules. The rule versions were added on 27 December 2026, see [ADR 3](0003-what-a-result-rests-on.md).
 - Check 2 needs a system that can be run again without side effects.
 - Rule engines and decision services come first. Machine learning models and AI agents come after the first release.
 - The core stays free of sector terms. A test checks this.

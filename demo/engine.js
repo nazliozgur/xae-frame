@@ -141,18 +141,42 @@ function clearReason(c, code) {
   return { ...c, ...{ genel_istisna: { excluded: false }, kisisel_istisna: { personal: 'yok' }, bekleme: { first_year: false }, limit: { used: 0, parent_used: 0 },
     mukerrer: { duplicate: false }, belge: { documents: [...DATA.plan[c.coverage].docs] } }[code] };
 }
-function audit(c, f = []) {
-  const stated = service(c, f), want = expectedDecision(c), checks = [compare('rules', stated, want)];
+// What a result rests on. Without exactly one version of the rule for that day, the result is "not enough evidence".
+const inForce = (id, rules, day) => { const v = rules.filter(r => r.id === id && r.valid_from <= day && (!r.valid_to || day <= r.valid_to)); return v.length === 1 ? v[0] : null; };
+function ground(check, needs, rules, day) {
+  const fields = check.evidence.length ? check.evidence.map(e => e[0]) : Object.keys(needs);
+  const found = fields.map(f => [f, (needs[f] || [f]).map(id => [id, needs[f] ? inForce(id, rules, day) : null])]);
+  const known = found.filter(([, r]) => r.every(x => x[1])), evidence = check.evidence.filter(e => known.some(k => k[0] === e[0]));
+  const basis = [...new Set(known.flatMap(([, r]) => r.map(x => x[1])))], no_basis = [...new Set(found.flatMap(([, r]) => r.filter(x => !x[1]).map(x => x[0])))];
+  const proven = check.result === FAILS ? evidence.length > 0 : basis.length > 0 && !no_basis.length;
+  return { ...check, result: proven ? check.result : UNKNOWN, evidence, basis, no_basis };
+}
+function rulesBehind(c, rules) {
+  const d = decide(c), only = (k, on) => on ? [k] : [];
+  if (d.reasons.length) {
+    const hits = d.reasons.map(r => DATA.denial[r.code]), known = hits.filter(h => inForce(h, rules, c.service_date));
+    const use = known.length ? known : hits;
+    return { blocked: use, payable: use, limit_drawn: use };
+  }
+  if (d.undecided) return { exception: ['KURAL-09'] };
+  const rate = ['KURAL-08', 'KURAL-09'], approved = ['KURAL-05', ...only('KURAL-03', c.personal === 'limitli')];
+  return { blocked: Object.values(DATA.denial), exception: rate, rate, approved,
+    payable: [...approved, ...rate, 'KURAL-10', ...only('KURAL-03', c.personal === 'ek katılım')], limit_drawn: [...approved, 'KURAL-11'] };
+}
+function audit(c, f = [], rules = DATA.rules) {
+  const day = c.service_date, stated = service(c, f), want = expectedDecision(c), needs = rulesBehind(c, rules), checks = [ground(compare('rules', stated, want), needs, rules, day)];
   if (stated.blocked) {
     const only = findReasons(c).filter(r => r.code !== stated.reason).reduce((x, r) => clearReason(x, r.code), c), fixed = clearReason(c, stated.reason);
+    const left = findReasons(fixed).map(r => DATA.denial[r.code]), own = ['KURAL-12', DATA.denial[stated.reason]];
     const evidence = [['blocked_with_reason_only', service(only, f).blocked, true], ['blocked_without_reason', service(clearReason(only, stated.reason), f).blocked, false],
-      ['blocked_after_fix', service(fixed, f).blocked, findReasons(fixed).length > 0]].filter(e => e[1] !== e[2]);
-    checks.push({ name: 'reason', result: evidence.length ? FAILS : HOLDS, evidence });
+      ['blocked_after_fix', service(fixed, f).blocked, left.length > 0]].filter(e => e[1] !== e[2]);
+    checks.push(ground({ name: 'reason', result: evidence.length ? FAILS : HOLDS, evidence },
+      { blocked_with_reason_only: own, blocked_without_reason: own, blocked_after_fix: [...own, ...left] }, rules, day));
   }
-  const q = service(c, f, 'sorgu');
-  checks.push(compare('consistency', stated, Object.fromEntries(['blocked', 'exception', 'payable'].filter(k => k in q).map(k => [k, q[k]]))));
+  const q = service(c, f, 'sorgu'), same = ['blocked', 'exception', 'payable'].filter(k => k in q);
+  checks.push(ground(compare('consistency', stated, Object.fromEntries(same.map(k => [k, q[k]]))), Object.fromEntries(same.map(k => [k, ['KURAL-13']])), rules, day));
   const all = checks.map(x => x.result), result = all.includes(FAILS) ? FAILS : all.includes(UNKNOWN) ? UNKNOWN : HOLDS;
-  const gap = want ? round2(stated.payable - want.payable) : 0;
-  return { result, checks, stated, want, difference: Math.abs(gap) > .011 ? gap : 0 };
+  const paid = checks[0].evidence.find(e => e[0] === 'payable');
+  return { result, checks, stated, want, amount_known: !!want && needs.payable.every(id => inForce(id, rules, day)), difference: paid ? round2(paid[1] - paid[2]) : 0 };
 }
 if (typeof module !== 'undefined') module.exports = { decide, explainPath, follow, expectedAmount };
