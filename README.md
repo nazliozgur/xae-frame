@@ -36,6 +36,7 @@ flowchart LR
 | 2. Does the reason hold? | Works for health insurance: the system is run again with and without the stated reason | The same check on a separate system |
 | 3. Is the decision consistent? | Compares the query and the provision for the same case | Also compares similar cases and rule versions |
 | Result | Holds, does not hold, or not enough evidence | The same |
+| What a result rests on | The number, version and start date of each rule. If a rule is missing, there is no result | Also confirmed sample cases and legislation, each approved by a person |
 | Evidence | Shown on the screen, lost when the page is closed | Stored with the result |
 | Final decision | The expert, in the demo | The expert |
 
@@ -54,6 +55,8 @@ XAE-Frame works out the same case separately and compares the two results. If tw
 
 This order is invented for the demo. In real use the institution supplies its own order.
 
+Every result names the rules behind it, with their version and the date they came into force. If a rule was not in force on the day of the treatment, or two versions overlap, the result is "not enough evidence". [`docs/architecture/0003-what-a-result-rests-on.md`](docs/architecture/0003-what-a-result-rests-on.md) explains this and describes how the product could be set up at an institution.
+
 For denied claims it also reports every blocking reason, not only the first, and runs the decision again before it shows a way out.
 
 ### Try the demo
@@ -69,15 +72,18 @@ The demo has three views. There is no login; the switch at the top shows how the
 | View | For | Shows |
 |---|---|---|
 | Uzman | The claims expert | Cases with names, the checks, the decision, the letter |
-| Yönetici | The manager | What failed, how much, in which institution, what to check next. No names, no decision buttons |
-| Teknik | The administrator | Rules and conflicts between them, alert threshold, test results, audit log, access table. No cases |
+| Yönetici | The manager | A map with one point per decision, what failed, how much, in which institution, what to check next. No names, no decision buttons |
+| Teknik | The administrator | Rules with their versions, conflicts between them, alert threshold, test results, audit log, access table. No cases |
 
 ![Report for the manager](docs/figures/demo/report.png)
 
 - **Work list:** 19 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
-- **Case page:** both amounts side by side, the three checks with their evidence, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
+- **Decision map:** the plate shows the result, the area of a point shows the difference in the amount. Depth carries no value. The same data is in a table under the map.
+- **Case page:** both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
 - **Decision record:** what the system decided, what the check found and what the expert did.
+- **Risk warning:** an unusual amount is shown apart from the findings. It breaks no rule and does not change a result.
+- **Take a rule away:** in the "Teknik" view, remove a rule and see which results can no longer be given.
 - **Try a fault:** open "Dosya bilgilerini düzenle" and choose a fault for the decision system.
 
 Case fields are typed in, not read from documents. The record is lost when the page is closed.
@@ -175,6 +181,7 @@ flowchart LR
 | Fictional decision service with faults that can be switched on | `src/claims/decision_service.py` |
 | The checks on that service, and the fault measurement | `src/claims/audit.py` |
 | Claims rules, exceptions, limits and fixes | `src/claims/engine.py` |
+| Rule numbers, versions and dates | `src/claims/rules.py` |
 | Claims module connected to the core | `src/claims/explain.py` |
 | Synthetic claims and price history | `src/claims/synthetic.py` |
 | Expected amount model | `src/claims/amount_model.py` |
@@ -253,6 +260,7 @@ The original design was much wider than the current code. This table shows what 
 - [x] Separate views for the expert, the manager and the administrator, on the screen only
 - [ ] Login and access control on a server
 - [ ] A stored decision record: the system's part in the decision and the result of the human review
+- [x] Rule number, version and date shown with every result
 - [ ] Consistency across rule versions and similar cases
 - [ ] Bias and drift checks
 - [ ] A small test with people: do they understand the explanation and act on it correctly?
@@ -261,6 +269,8 @@ The original design was much wider than the current code. This table shows what 
 
 - The explanation lists every reason and asks for all of them to be fixed. Sometimes fewer would do: in 822 of the 2,350 bank customers above, a smaller set of steps was enough. In the claims module this did not happen.
 - The three views separate access only on the screen. Anyone who opens the page can switch between them.
+- Only one version of each rule exists. A decision from before 1 January 2026 gets "not enough evidence", because its rules are not here.
+- The version is chosen by the date of the treatment. Some terms may follow the start of the policy instead; this has not been settled.
 - The date an institution leaves the network is not checked.
 - A wrong rule that both the institution and XAE-Frame use stays invisible. The checks compare a decision with the rules they are given.
 - A hospital stay that continues past the renewal date is not modelled. Some policies pay it from the new policy.

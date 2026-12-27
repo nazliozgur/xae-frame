@@ -14,7 +14,7 @@ def letter(changes):
     page = Path("demo/index.html").read_text(encoding="utf-8")
     code = page[page.rindex("<script>") + len("<script>"):page.index("let S={")]
     js = "".join(Path("demo", f).read_text(encoding="utf-8") for f in ("data.js", "engine.js"))
-    js += "\nconst document={getElementById(){},querySelector(){}};\n" + code
+    js += "\nconst document={getElementById(){},querySelector(){}},S={off:[]};\n" + code
     js += f"\nconst c={{...CASES()[0],...{json.dumps(changes)}}},d=ev(c);"
     js += "\nconst all=d.reasons.every(r=>r.fixable)?ev(run(c,byOrder(d))):null;console.log(letter(c,d,all));}"  # the page wraps its script in a block
     return subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True, encoding="utf-8").stdout

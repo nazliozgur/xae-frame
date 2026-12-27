@@ -13,5 +13,5 @@ def test_demo_has_no_outside_requests():
 
 def test_files_used_by_the_demo_exist():
     page = (DEMO / "index.html").read_text(encoding="utf-8")
-    for name in re.findall(r'src="([^"]+)"', page) + re.findall(r"url\(([^)]+)\)", page):
+    for name in re.findall(r'src="([^"]+)"', page) + re.findall(r"url\(([^)#]+)\)", page):
         assert (DEMO / name).exists(), name
