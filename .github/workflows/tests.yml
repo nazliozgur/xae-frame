@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]   # the oldest version the README promises, and a recent one
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v7   # the demo's own code is run with Node.js
+        with:
+          node-version: 22
+      - run: pip install -r requirements-claims.txt
+      - run: python -m pytest tests
+      - run: python -m tests.claims.parity

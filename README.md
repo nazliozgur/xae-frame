@@ -289,6 +289,8 @@ The original design was much wider than the current code. This table shows what 
 - Hou, Y. et al. (2024). [Bridging Language and Items for Retrieval and Recommendation](https://arxiv.org/abs/2403.03952). Source of the Amazon Reviews 2023 dataset.
 - Zinkevich, M. [Rules of Machine Learning](https://developers.google.com/machine-learning/guides/rules-of-ml). Rule 32 is about training and serving skew.
 
+The rules this project follows are in [`docs/PRODUCT.md`](docs/PRODUCT.md), [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/SECURITY.md`](docs/SECURITY.md).
+
 The wider reading list is in [`docs/references`](docs/references/XAI_GLOBAL_FRAMEWORK_BIBLIOGRAPHY.md).
 
 ## Contact

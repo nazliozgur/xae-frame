@@ -13,7 +13,7 @@
 ### **1. Project Infrastructure Setup** ✓
 - [x] README.md finalized
 - [x] requirements.txt created (listing all dependencies)
-- [x] docker-compose.yml implemented (multi-container setup)
+- [x] docker-compose.yml implemented (multi-container setup). Removed on 28 December 2026: the API it started does not exist
 - [x] .env.example file created (environment template)
 - [x] .gitignore file implemented (comprehensive)
 - [x] GitHub repository created and initial commit pushed
