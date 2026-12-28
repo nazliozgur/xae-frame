@@ -46,38 +46,24 @@ class FidelityChecker:
         
         return results
     
-    def check_shap_fidelity(self, model, X, shap_values):
+    def check_shap_fidelity(self, predictions, shap_values, base_value, tolerance=1e-3):
         """
-        Check if SHAP values accurately represent model predictions.
-        
-        Returns:
-            dict: SHAP fidelity metrics
+        Check that each prediction equals the base value plus its SHAP values.
+
+        `predictions` must be on the scale the SHAP values explain, for example log-odds for many classifiers.
+        Correlation is not used: it stays perfect when the base value is left out or wrong.
+        Passing shows that the values add up. It does not show that the explanation is useful or right.
         """
-        print("\n Checking SHAP Fidelity...")
-        
-        actual_pred = model.predict(X)
-        
-        if len(shap_values.shape) == 2:
-            shap_pred = shap_values.sum(axis=1)
-        else:
-            shap_pred = shap_values
-        
-        correlation, p_value = pearsonr(actual_pred, shap_pred)
-        mae = np.mean(np.abs(actual_pred - shap_pred))
-        
-        results = {
-            'correlation': correlation,
-            'p_value': p_value,
-            'mae': mae,
-            'passes_threshold': correlation >= 0.90
+        predictions, shap_values = np.asarray(predictions, dtype=float), np.asarray(shap_values, dtype=float)
+        if shap_values.ndim != 2 or predictions.shape != (len(shap_values),):
+            raise ValueError("Expected one prediction per row and one SHAP value per row and feature.")
+        error = np.abs(predictions - (base_value + shap_values.sum(axis=1)))
+        return {
+            'max_error': float(error.max()),
+            'mean_error': float(error.mean()),
+            'passes_threshold': bool(error.max() <= tolerance)
         }
-        
-        print(f"   SHAP Correlation: {correlation:.4f}")
-        print(f"   MAE: {mae:.4f}")
-        print(f"   Status: {'PASS' if results['passes_threshold'] else 'FAIL'}")
-        
-        return results
-    
+
     def check_explanation_stability(self, explainer, X, epsilon=0.01, n_trials=5):
         """
         Check robustness of explanations to input perturbations.
