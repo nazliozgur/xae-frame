@@ -53,22 +53,51 @@ def test_report_shows_the_total_difference_and_technical_view_shows_the_conflict
     assert "IST-07 ile IST-08 çakışıyor" in p["tech rules"]
 
 
-def test_map_has_one_point_per_decision_and_no_names():
-    rep = pages()["lead rep"]
-    for scene in re.findall(r'<svg class="scene.*?</svg>', rep, re.S):
-        points = re.findall(r'<g class="pt[^>]*data-i="(\d+)"[^>]*aria-label="([^"]+)"', scene)
-        assert sorted(int(i) for i, _ in points) == list(range(19))
-        assert sum("Tutmuyor" in t for _, t in points) == 10 and sum("Yeterli kanıt yok" in t for _, t in points) == 1
-    assert rep.count('<svg class="scene') == 2   # one for wide screens, one for phones
+def tiles(rep, kind="wide"):
+    """The boxes of the difference chart: case index -> (label, left, top, width, height in percent)."""
+    chart = re.search(rf'<div class="tiles {kind}".*?</ul></div>', rep, re.S).group(0)
+    found = re.findall(r'data-i="(\d+)" aria-label="([^"]+)" style="left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%"', chart)
+    return {int(i): (label, *map(float, box)) for i, label, *box in found}
 
 
-def test_point_area_grows_with_the_difference_and_zero_is_the_smallest():
+@pytest.mark.parametrize("kind", ["wide", "tall"])   # one for wide screens, one for phones
+def test_only_decisions_with_a_difference_get_a_box_and_each_box_says_what_is_wrong(kind):
+    t = tiles(pages()["lead rep"], kind)
+    assert {v[0] for v in t.values()} == {
+        "H-2050, Limit aşılmış, 2.880 TL fazla", "H-2044, Yanlış iştirak oranı, 1.200 TL fazla",
+        "H-2047, Yanlış istisna, 450 TL fazla", "H-2042, Yanlış istisna, 355 TL eksik", "H-2054, Yanlış hesap, 160 TL eksik"}
+
+
+@pytest.mark.parametrize("kind", ["wide", "tall"])
+def test_box_area_is_the_share_of_the_difference_and_boxes_do_not_overlap(kind):
+    t = tiles(pages()["lead rep"], kind)
+    amount = {9: 2880, 3: 1200, 6: 450, 1: 355, 13: 160}
+    for i, (_, x, y, w, h) in t.items():
+        assert w * h / 10000 == pytest.approx(amount[i] / 5045, abs=0.001)
+        assert x + w <= 100.01 and y + h <= 100.01
+        for j, (_, a, b, c, d) in t.items():
+            assert i == j or x + w <= a + .02 or a + c <= x + .02 or y + h <= b + .02 or b + d <= y + .02
+    assert t[9][1] == t[9][2] == 0                                           # the largest starts top left
+    assert min(t[1][2], t[13][2]) >= max(t[k][2] + t[k][4] for k in (9, 3, 6)) - .02   # too little sits under too much
+
+
+def test_large_boxes_show_both_amounts():
     rep = pages()["lead rep"]
-    scene = re.search(r'<svg class="scene.*?</svg>', rep, re.S).group(0)
-    size = {i: float(r) for i, r in re.findall(r'data-i="(\d+)" data-r="([\d.]+)"', scene)}
-    assert size["9"] == max(size.values())                       # H-2050, 2,880 TL
-    assert size["3"] > size["6"] > size["13"] > size["0"] == min(size.values())
-    assert size["13"] > size["0"] + 1
+    box = re.search(r'data-i="9".*?</button>', rep, re.S).group(0)       # H-2050
+    assert "Sistem 5.580 TL<br>Kurala göre 2.700 TL" in box   # 5,580 - 2,700 = 2,880
+
+
+def test_decisions_without_a_difference_are_one_line_of_numbers():
+    rep = pages()["lead rep"]
+    line = re.sub("<[^>]+>", "", re.search(r'<p class="rest">.*?</p>', rep, re.S).group(0))
+    assert "Tutar farkı olmayan 13 karar: 8 tutuyor, 5 başka bir nedenle tutmuyor." in line
+    assert "1 dosyada tutar hesaplanamadı" in line
+
+
+def test_report_without_any_difference_says_so_instead_of_drawing_an_empty_chart():
+    p = pages("""click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('main', { rule: 'KURAL-08' });
+click('role', { role: 'lead' }); out.rep = els.main.innerHTML;""")
+    assert "Hesaplanabilen dosyalarda tutar farkı yok" in p["rep"] and '<div class="tiles' not in p["rep"]
 
 
 def test_case_page_shows_what_each_result_rests_on():
@@ -105,5 +134,6 @@ def test_an_amount_that_could_not_be_worked_out_is_not_shown_as_no_difference():
     p = pages("""click('role', { role: 'lead' }); out.rep = els.main.innerHTML;
 click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('role', { role: 'lead' }); out.off = els.main.innerHTML;""")
     assert "1 dosyada tutar hesaplanamadı" in p["rep"]
-    assert re.search(r'aria-label="H-2049[^"]*tutar hesaplanamadı"', p["rep"])
-    assert re.search(r'aria-label="H-2044, Tutmuyor[^"]*tutar hesaplanamadı"', p["off"])
+    row = r'<th scope="row">%s</th><td>%s</td>.*?<td class="r">Hesaplanamadı</td>'
+    assert re.search(row % ("H-2049", "Yeterli kanıt yok"), p["rep"])
+    assert re.search(row % ("H-2044", "Tutmuyor"), p["off"])

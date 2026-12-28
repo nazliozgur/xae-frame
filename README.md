@@ -72,13 +72,13 @@ The demo has three views. There is no login; the switch at the top shows how the
 | View | For | Shows |
 |---|---|---|
 | Uzman | The claims expert | Cases with names, the checks, the decision, the letter |
-| Yönetici | The manager | A map with one point per decision, what failed, how much, in which institution, what to check next. No names, no decision buttons |
+| Yönetici | The manager | The decisions with a wrong amount, what failed, how much, in which institution, what to check next. No names, no decision buttons |
 | Teknik | The administrator | Rules with their versions, conflicts between them, alert threshold, test results, audit log, access table. No cases |
 
 ![Report for the manager](docs/figures/demo/report.png)
 
 - **Work list:** 19 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
-- **Decision map:** the plate shows the result, the area of a point shows the difference in the amount. Depth carries no value. The same data is in a table under the map.
+- **Difference chart:** one box for each decision with a wrong amount, labelled with the case, the finding and the amount. The area of a box is the size of the difference. Decisions without a difference are one line of numbers, and every decision is in the table under the chart.
 - **Case page:** both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
 - **Decision record:** what the system decided, what the check found and what the expert did.
@@ -240,7 +240,7 @@ The original design was much wider than the current code. This table shows what 
 | "What should change?" explanations | Working in the claims demo, checked by re-running the decision |
 | Data analysis and proxy labels on Amazon reviews | Done; the risk scores in the notebook need a review |
 | Feature engineering | Written and run on the full category; not published until the frequency features are fixed |
-| SHAP fidelity, DiCE counterfactuals, decision tree baseline | Early code in `src/`, untested; the fidelity check omits the SHAP base value |
+| SHAP fidelity, DiCE counterfactuals, decision tree baseline | Early code in `src/`. The SHAP check now includes the base value and has tests; the rest is untested |
 | Streamlit dashboard | Not runnable, two view files are missing; replaced by the browser demo for now |
 | Bias and drift monitoring | Planned |
 | Online feature store, automatic retraining, transfer between sectors | Postponed, not needed to answer the main question |
@@ -252,7 +252,7 @@ The original design was much wider than the current code. This table shows what 
 - [x] Draft second module on the same core
 - [x] Shared core moved out of the claims module, both modules pass the same tests
 - [x] Threshold checks that make no compliance claim
-- [ ] Repair the Amazon chapter: frequency features, fidelity check, missing dashboard files
+- [ ] Repair the Amazon chapter: frequency features and missing dashboard files (the SHAP check is repaired)
 - [ ] Look for the smallest set of fixes that is enough
 - [ ] Reading claim documents and showing the evidence behind each field
 - [x] The three checks on a fictional decision service, with faults switched on
