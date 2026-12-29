@@ -24,8 +24,8 @@ class ThresholdChecks:
     def __init__(self):
         self.results = {}
 
-    def _check(self, name, value, threshold):
-        if value is None or math.isnan(value):
+    def _check(self, name, value, threshold, top):
+        if value is None or math.isnan(value) or not 0 <= value <= top:  # outside the scale, so not a measurement
             value, result = None, NO_EVIDENCE
         else:
             value = float(value)  # NumPy numbers cannot be written as JSON
@@ -40,15 +40,15 @@ class ThresholdChecks:
 
     def check_data_quality(self, score, threshold=80):
         """Data quality score, 0 to 100."""
-        return self._check("data_quality", score, threshold)
+        return self._check("data_quality", score, threshold, 100)
 
     def check_fairness(self, ratio, threshold=0.80):
         """Lowest group rate divided by the highest, 0 to 1."""
-        return self._check("fairness_ratio", ratio, threshold)
+        return self._check("fairness_ratio", ratio, threshold, 1)
 
     def check_explanation_fidelity(self, score, threshold=0.90):
         """How closely the explanation follows the model, 0 to 1."""
-        return self._check("explanation_fidelity", score, threshold)
+        return self._check("explanation_fidelity", score, threshold, 1)
 
     def write_report(self, path="reports/threshold_checks.json"):
         """Write every result and the number of each, without an overall score."""

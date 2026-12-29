@@ -38,3 +38,19 @@ def test_values_for_another_number_of_rows_are_refused(linear):
     predictions, values, base = linear
     with pytest.raises(ValueError):
         FidelityChecker().check_shap_fidelity(predictions, values[:-1], base)
+
+
+def test_a_base_value_per_row_is_accepted_and_a_column_is_refused():
+    """A column would be spread over every row: n values would turn into an n by n table and give a wrong error."""
+    check = FidelityChecker().check_shap_fidelity
+    assert check([1, 2], [[0], [0]], [1, 2])["max_error"] == 0
+    assert check([1, 1], [[0], [0]], [1])["max_error"] == 0      # some explainers return a list with one value
+    with pytest.raises(ValueError):
+        check([1, 2], [[0], [0]], [[1], [2]])
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_values_that_are_not_numbers_are_refused(bad):
+    for args in (([bad], [[0]], 1), ([1], [[bad]], 1), ([1], [[0]], bad)):
+        with pytest.raises(ValueError):
+            FidelityChecker().check_shap_fidelity(*args)

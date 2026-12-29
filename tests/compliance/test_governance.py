@@ -22,6 +22,14 @@ def test_missing_value_is_neither_met_nor_below(name, _, value):
     assert getattr(ThresholdChecks(), name)(value)["result"] == NO_EVIDENCE
 
 
+@pytest.mark.parametrize("name, _", CHECKS)
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), -0.01, 100.01])
+def test_a_value_outside_the_scale_was_not_measured(name, _, value):
+    """An endless ratio comes from a group with a zero rate. It must not pass."""
+    found = getattr(ThresholdChecks(), name)(value)
+    assert (found["result"], found["value"]) == (NO_EVIDENCE, None)
+
+
 def test_report_counts_results_and_makes_no_compliance_claim(tmp_path):
     checks = ThresholdChecks()
     checks.check_data_quality(100)

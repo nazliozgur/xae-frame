@@ -57,7 +57,12 @@ class FidelityChecker:
         predictions, shap_values = np.asarray(predictions, dtype=float), np.asarray(shap_values, dtype=float)
         if shap_values.ndim != 2 or predictions.shape != (len(shap_values),):
             raise ValueError("Expected one prediction per row and one SHAP value per row and feature.")
-        error = np.abs(predictions - (base_value + shap_values.sum(axis=1)))
+        base_value = np.asarray(base_value, dtype=float)
+        if base_value.size != 1 and base_value.shape != predictions.shape:
+            raise ValueError("Expected one base value, or one per row in a plain list.")
+        if not all(np.isfinite(x).all() for x in (predictions, shap_values, base_value)):
+            raise ValueError("Predictions, SHAP values and the base value must be numbers.")
+        error = np.abs(predictions - (base_value.reshape(-1) + shap_values.sum(axis=1)))
         return {
             'max_error': float(error.max()),
             'mean_error': float(error.mean()),
