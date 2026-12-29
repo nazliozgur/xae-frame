@@ -13,21 +13,23 @@ from src.claims.rules import RULES
 from src.claims.synthetic import add_provision_fields, make_claims
 
 claims = add_provision_fields(make_claims(10000, 21))
-faults = [frozenset(), *(frozenset({f}) for f in FAULTS)]  # claim i runs with fault i % 10
-left_out = [r.id for r in RULES] + [""]  # and without rule i % 14, or with all of them
+faults = [frozenset(), *(frozenset({f}) for f in FAULTS)]  # claim i runs with fault i % 14
+left_out = [r.id for r in RULES] + [""]  # and with one rule left out, or none; every pair of the two comes up
+pairs = [(faults[i % len(faults)], left_out[i // len(faults) % len(left_out)]) for i in range(len(claims))]
 rows = [{**asdict(c), "service_date": c.service_date.isoformat(), "policy_start": c.policy_start.isoformat()} for c in claims]
 with tempfile.TemporaryDirectory() as t:
     Path(t, "c.json").write_text(json.dumps(rows), encoding="utf-8")
     src = Path("demo/data.js").read_text(encoding="utf-8") + Path("demo/engine.js").read_text(encoding="utf-8")
     Path(t, "e.js").write_text(src + f"""
+const pairs = {json.dumps([[sorted(f), r] for f, r in pairs])};
 const cs = JSON.parse(require('fs').readFileSync({json.dumps(str(Path(t, 'c.json')))}));
-console.log(JSON.stringify(cs.map((c, i) => {{ const f = {json.dumps([sorted(f) for f in faults])}[i % 10], a = audit(c, f, DATA.rules.filter(r => r.id !== {json.dumps(left_out)}[i % 14])), d = decide(c), e = explainPath(c, d);
-  return [d.outcome, d.reasons.map(r => r.text + r.action), d.eligible, d.copay, d.payable, e.path, e.after && e.after.payable, d.eliminated, [a.result, a.difference, a.checks.map(k => [k.name, k.result, k.evidence.map(v => v[0]), k.basis.map(b => b.id), k.no_basis]), a.amount_known]]; }})));""", encoding="utf-8")
+console.log(JSON.stringify(cs.map((c, i) => {{ const [f, out] = pairs[i], a = audit(c, f, DATA.rules.filter(r => r.id !== out)), d = decide(c), e = explainPath(c, d);
+  return [d.outcome, d.reasons.map(r => r.text + r.action), d.eligible, d.copay, d.payable, e.path, e.after && e.after.payable, d.eliminated, [a.result, a.difference, a.checks.map(k => [k.name, k.result, k.evidence.map(v => v[0]), k.basis.map(b => b.id), k.no_basis]), a.amount_known, a.outcome]]; }})));""", encoding="utf-8")
     js = json.loads(subprocess.run(["node", str(Path(t, "e.js"))], capture_output=True, text=True, check=True).stdout)
 bad = []
 for i, (c, j) in enumerate(zip(claims, js)):
-    a = audit(c, service_with(faults[i % 10]), [r for r in RULES if r.id != left_out[i % 14]])
-    audited = [a.result, a.difference, [[k.name, k.result, [v[0] for v in k.evidence], [b.id for b in k.basis], list(k.no_basis)] for k in a.checks], a.amount_known]
+    a = audit(c, service_with(pairs[i][0]), [r for r in RULES if r.id != pairs[i][1]])
+    audited = [a.result, a.difference, [[k.name, k.result, [v[0] for v in k.evidence], [b.id for b in k.basis], list(k.no_basis)] for k in a.checks], a.amount_known, a.outcome]
     d = decide(c); e = explain(c, d)
     p = [d.outcome, [r.text + r.action for r in d.reasons], d.eligible, d.copay, d.payable, e["path"], e["after"] and e["after"].payable]
     if p[:2] != j[:2] or p[5] != j[5] or any(abs((a or 0) - (b or 0)) > 0.011 for a, b in zip(p[2:5] + p[6:], j[2:5] + j[6:7])) \

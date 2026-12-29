@@ -48,7 +48,7 @@ def test_only_the_expert_sees_names_and_can_decide():
 
 def test_report_shows_the_total_difference_and_technical_view_shows_the_conflict():
     p = pages()
-    assert "4.530 TL" in p["lead rep"] and "515 TL" in p["lead rep"]
+    assert "5.880 TL" in p["lead rep"] and "1.055 TL" in p["lead rep"]
     assert "uyarı eşiği %10" in p["lead rep"]
     assert "IST-07 ile IST-08 çakışıyor" in p["tech rules"]
 
@@ -65,20 +65,21 @@ def test_only_decisions_with_a_difference_get_a_box_and_each_box_says_what_is_wr
     t = tiles(pages()["lead rep"], kind)
     assert {v[0] for v in t.values()} == {
         "H-2050, Limit aşılmış, 2.880 TL fazla", "H-2044, Yanlış iştirak oranı, 1.200 TL fazla",
-        "H-2047, Yanlış istisna, 450 TL fazla", "H-2042, Yanlış istisna, 355 TL eksik", "H-2054, Yanlış hesap, 160 TL eksik"}
+        "H-2047, Yanlış istisna, 450 TL fazla", "H-2042, Yanlış istisna, 355 TL eksik", "H-2054, Yanlış hesap, 160 TL eksik",
+        "H-2060, Yanlış onay, 1.350 TL fazla", "H-2061, Yanlış ret, 540 TL eksik"}
 
 
 @pytest.mark.parametrize("kind", ["wide", "tall"])
 def test_box_area_is_the_share_of_the_difference_and_boxes_do_not_overlap(kind):
     t = tiles(pages()["lead rep"], kind)
-    amount = {9: 2880, 3: 1200, 6: 450, 1: 355, 13: 160}
+    amount = {9: 2880, 3: 1200, 6: 450, 1: 355, 13: 160, 19: 1350, 20: 540}
     for i, (_, x, y, w, h) in t.items():
-        assert w * h / 10000 == pytest.approx(amount[i] / 5045, abs=0.001)
+        assert w * h / 10000 == pytest.approx(amount[i] / 6935, abs=0.001)
         assert x + w <= 100.01 and y + h <= 100.01
         for j, (_, a, b, c, d) in t.items():
             assert i == j or x + w <= a + .02 or a + c <= x + .02 or y + h <= b + .02 or b + d <= y + .02
     assert t[9][1] == t[9][2] == 0                                           # the largest starts top left
-    assert min(t[1][2], t[13][2]) >= max(t[k][2] + t[k][4] for k in (9, 3, 6)) - .02   # too little sits under too much
+    assert min(t[k][2] for k in (1, 13, 20)) >= max(t[k][2] + t[k][4] for k in (9, 3, 6, 19)) - .02   # too little sits under too much
 
 
 def test_large_boxes_show_both_amounts():
@@ -95,7 +96,7 @@ def test_decisions_without_a_difference_are_one_line_of_numbers():
 
 
 def test_report_without_any_difference_says_so_instead_of_drawing_an_empty_chart():
-    p = pages("""click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('main', { rule: 'KURAL-08' });
+    p = pages("""click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('main', { rule: 'KURAL-06' }); click('main', { rule: 'KURAL-08' });
 click('role', { role: 'lead' }); out.rep = els.main.innerHTML;""")
     assert "Hesaplanabilen dosyalarda tutar farkı yok" in p["rep"] and '<div class="tiles' not in p["rep"]
 
@@ -112,7 +113,7 @@ out.before = rep(); click('role', { role: 'tech' }); click('main', { rule: 'KURA
 out.without = rep(); click('role', { role: 'expert' }); click('main', { nx: '1' }); out.case = els.main.innerHTML;
 click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); out.after = rep();""")
     assert p["after"] == p["before"] != p["without"]
-    assert "4.530 TL" not in p["without"] and "KURAL-05" in p["without"]
+    assert "5.880 TL" not in p["without"] and "KURAL-05" in p["without"]
     assert "Dayanak bulunamadı: KURAL-05" in p["case"]
 
 
@@ -137,3 +138,49 @@ click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('rol
     row = r'<th scope="row">%s</th><td>%s</td>.*?<td class="r">Hesaplanamadı</td>'
     assert re.search(row % ("H-2049", "Yeterli kanıt yok"), p["rep"])
     assert re.search(row % ("H-2044", "Tutmuyor"), p["off"])
+
+
+def text(html):
+    return re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", html))
+
+
+def test_the_manager_sees_wrong_approvals_and_wrong_denials_as_two_numbers():
+    rep = text(pages()["lead rep"])
+    assert "Yanlış onay 1 dosya" in rep and "Yanlış ret 1 dosya" in rep
+    assert "Diğer 10 dosyada onay veya ret doğru" in rep          # 12 in total
+
+
+def test_a_number_that_cannot_be_checked_is_said_and_not_counted_as_right():
+    rep = text(pages("""click('role', { role: 'tech' }); click('main', { rule: 'KURAL-06' }); click('role', { role: 'lead' });
+out.x = els.main.innerHTML;""")["x"])
+    assert "Yanlış onay 0 dosya" in rep and "Yanlış ret 0 dosya" in rep
+    assert "onay veya retin doğruluğu kontrol edilemedi" in rep
+
+
+def test_case_page_says_which_way_the_decision_went_wrong():
+    p = pages("click('main', { nx: '19' }); out.a = els.main.innerHTML; click('main', { nx: '1' }); out.b = els.main.innerHTML;")
+    assert "Yanlış onay. Kurala göre ret nedeni: Mükerrer fatura." in p["a"]
+    assert "Yanlış ret. Kurala göre bir ret nedeni yok." in p["b"]
+
+
+def test_test_results_show_both_ways_with_false_alarms():
+    met = text(pages()["tech met"])
+    assert "Reddedilmeliydi, onaylandı 1.018 1.018 0 0 0" in met
+    assert "Onaylanmalıydı, reddedildi 681 681 0 0 0" in met
+
+
+def test_the_log_keeps_the_result_of_that_moment():
+    """The expert decides, then the case is changed so that the result is different. The old line must not change."""
+    log = text(pages("""click('main', { nx: '3' }); els.note = { value: '' }; click('main', { a: 'ok' });
+els.main.oninput({ target: { type: 'select-one', dataset: { k: 'fault' }, value: '' } });
+click('role', { role: 'tech' }); click('nav', { go: 'logs' }); out.x = els.main.innerHTML;""")["x"])
+    assert re.search(r"H-2044 Uzman Kontrol onaylandı Tutmuyor", log)
+    assert re.search(r"H-2044 Uzman Dosya bilgisi değiştirildi Tutuyor", log)
+
+
+def test_undo_returns_to_the_first_version_after_two_changes():
+    p = pages("""click('main', { nx: '11' }); els.main.oninput({ target: { type: 'number', dataset: { k: 'parent_used' }, value: '1500' } });
+out.a = els.main.innerHTML; click('main', { a: 'apply' }); click('main', { a: 'apply' }); out.b = els.main.innerHTML;
+click('main', { a: 'undo' }); out.c = els.main.innerHTML;""")
+    missing = "Eksik: Reçete veya istem"
+    assert missing in p["a"] and missing not in p["b"] and missing in p["c"]

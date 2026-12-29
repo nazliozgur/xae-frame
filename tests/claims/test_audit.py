@@ -9,7 +9,7 @@ from src.claims.decision_service import FAULTS
 from src.claims.engine import PLAN, Claim, choose_exception, decide, find_reasons
 from src.claims.rules import RULES
 from src.claims.synthetic import add_provision_fields, make_claims
-from src.core.audit import DOES_NOT_HOLD, HOLDS, NOT_ENOUGH
+from src.core.audit import DOES_NOT_HOLD, HOLDS, NOT_ENOUGH, RIGHT, WRONGLY_BLOCKED, WRONGLY_PASSED
 
 BASE = Claim("P1", date(2026, 9, 1), date(2026, 3, 1), False, "Ayakta tedavi", "Uzman muayenesi", 12000, True, 0,
              PLAN["Ayakta tedavi"][4], institution="K-101")
@@ -70,6 +70,11 @@ CASES = {
     "update_twice": (replace(BASE, events=("provizyon", "güncelleme")), 0),
     "query_differs": (BASE, 0),
     "wrong_reason": (replace(BASE, documents=()), 0),
+    "waiting_ignored": (replace(BASE, coverage="Fizik tedavi", documents=PLAN["Fizik tedavi"][4], first_year=True,
+                                service_date=date(2026, 7, 1)), 10800),
+    "exclusion_ignored": (replace(BASE, excluded=True), 10800),
+    "duplicate_ignored": (replace(BASE, duplicate=True), 10800),
+    "over_limit_denied": (replace(BASE, used=25000), -4500),   # 5,000 left of 12,000, 10% copay
 }
 
 
@@ -81,11 +86,54 @@ def test_each_fault_is_found_with_the_right_amount(fault):
     assert (a.result, a.difference) == (DOES_NOT_HOLD, difference)
 
 
+@pytest.mark.parametrize("fault, want", [
+    ("waiting_ignored", WRONGLY_PASSED), ("exclusion_ignored", WRONGLY_PASSED), ("duplicate_ignored", WRONGLY_PASSED),
+    ("over_limit_denied", WRONGLY_BLOCKED), ("added_rates", RIGHT), ("wrong_reason", RIGHT)])
+def test_a_wrong_approval_a_wrong_denial_and_a_wrong_amount_are_three_things(fault, want):
+    claim, _ = CASES[fault]
+    assert audit(claim, CLEAN).outcome == RIGHT
+    assert audit(claim, with_fault(fault)).outcome == want
+
+
+def test_a_wrong_denial_is_found_even_if_the_amount_cannot_be_worked_out():
+    """Two exceptions tie, so the amount is unknown. The rules still say that the claim should not be denied."""
+    c = replace(BASE, institution="K-301", used=25000)
+    assert (audit(c, CLEAN).result, audit(c, CLEAN).outcome) == (NOT_ENOUGH, RIGHT)
+    a = audit(c, with_fault("over_limit_denied"))
+    assert (a.result, a.outcome, a.amount_known, a.difference) == (DOES_NOT_HOLD, WRONGLY_BLOCKED, False, 0.0)
+
+
+def test_a_wrong_approval_is_not_named_without_the_rule_behind_it():
+    claim, _ = CASES["duplicate_ignored"]
+    a = audit(claim, with_fault("duplicate_ignored"), without("KURAL-06"))
+    assert (a.result, a.outcome) == (NOT_ENOUGH, NOT_ENOUGH)
+
+
+def test_a_wrong_denial_is_not_named_if_a_denial_rule_is_missing():
+    """The missing rule might be the one that denies the claim. So neither the denial nor the amount is called wrong."""
+    claim, _ = CASES["over_limit_denied"]
+    a = audit(claim, with_fault("over_limit_denied"), without("KURAL-06"))
+    assert (a.checks[0].result, a.outcome, a.difference) == (NOT_ENOUGH, NOT_ENOUGH, 0.0)
+
+
+def test_a_rate_that_is_one_point_off_is_found_when_no_amount_shows_it():
+    """The provision was cancelled, so the amount is zero with either rate."""
+    c = replace(BASE, events=("provizyon", "iptal"))
+    a = audit(c, lambda claim, channel: {**CLEAN(claim, channel), "rate": 0.11})
+    assert a.checks[0].evidence == (("rate", 0.11, 0.10),)
+
+
 def test_true_reason_with_an_overlooked_second_one_does_not_hold():
     c = replace(BASE, documents=(), parent_used=60000)
     a = audit(c, with_fault("parent_limit"))
     assert a.stated["reason"] == "belge"
     assert [(k.name, k.result) for k in a.checks][1] == ("reason", DOES_NOT_HOLD)
+
+
+def test_a_right_denial_with_a_reason_the_rules_do_not_give_does_not_hold():
+    """A document is missing, so the denial is right. The service names the limit, but 5,000 of it is left."""
+    a = audit(replace(BASE, used=25000, documents=()), with_fault("over_limit_denied"))
+    assert (a.stated["reason"], a.outcome, a.checks[0].result, a.result) == ("limit", RIGHT, HOLDS, DOES_NOT_HOLD)
 
 
 def test_clearing_a_reason_removes_that_reason():
@@ -96,11 +144,31 @@ def test_clearing_a_reason_removes_that_reason():
 
 def test_numbers_in_the_readme():
     m = measure_faults(add_provision_fields(make_claims()))
-    assert m["none"] == {"affected": 0, "found": 0, "missed": 0, "not_enough_evidence": 477, "hidden": 0}
+    assert {k: v for k, v in m["none"].items() if not isinstance(v, dict)} == {"affected": 0, "found": 0, "missed": 0, "not_enough_evidence": 477, "hidden": 0}
     assert {k: (v["affected"], v["found"], v["missed"]) for k, v in m.items() if k != "none"} == {
         "wrong_exception": (1321, 844, 0), "network_date": (1045, 1045, 0), "product": (280, 280, 0),
         "parent_limit": (615, 611, 1), "added_rates": (203, 180, 0), "cancelled_stays": (530, 484, 0),
-        "update_twice": (759, 706, 0), "query_differs": (1321, 1321, 0), "wrong_reason": (3747, 3747, 0)}
+        "update_twice": (759, 706, 0), "query_differs": (1321, 1321, 0), "wrong_reason": (3747, 3747, 0),
+        "waiting_ignored": (544, 530, 14), "exclusion_ignored": (276, 265, 11), "duplicate_ignored": (151, 151, 0),
+        "over_limit_denied": (881, 881, 0)}
+
+
+def test_wrong_approvals_and_wrong_denials_in_the_readme():
+    claims = add_provision_fields(make_claims())
+    m = measure_faults(claims)
+    count = lambda way: {k: v[way]["real"] for k, v in m.items() if v[way]["real"]}  # noqa: E731
+    assert count(WRONGLY_PASSED) == {"parent_limit": 304, "waiting_ignored": 401, "exclusion_ignored": 190, "duplicate_ignored": 123}
+    assert count(WRONGLY_BLOCKED) == {"over_limit_denied": 681}
+    for way in (WRONGLY_PASSED, WRONGLY_BLOCKED):
+        assert all(v[way]["found"] == v[way]["real"] and v[way]["false_alarm"] == 0 for v in m.values())
+
+
+def test_a_decision_is_only_missed_if_three_reasons_deny_it():
+    """The check removes one stated reason. If the service overlooks one of three, another one still denies the claim."""
+    for c in add_provision_fields(make_claims()):
+        for f in ("waiting_ignored", "exclusion_ignored", "parent_limit"):
+            if with_fault(f)(c, "provizyon") != CLEAN(c, "provizyon") and audit(c, with_fault(f)).result == HOLDS:
+                assert len(find_reasons(c)) >= 3, (c.id, f)
 
 
 def without(*ids):
@@ -122,7 +190,7 @@ def test_the_finding_names_the_rule_it_broke():
 def test_removing_a_rule_never_leaves_a_result_that_rests_on_it(rule):
     changed = 0
     for i, c in enumerate(add_provision_fields(make_claims(1500, 5))):
-        service = with_fault(list(FAULTS)[i % 9])
+        service = with_fault(list(FAULTS)[i % len(FAULTS)])
         full, less = audit(c, service), audit(c, service, without(rule))
         for before, after in zip(full.checks, less.checks):
             assert rule not in [b.id for b in after.basis]

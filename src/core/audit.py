@@ -13,6 +13,11 @@ HOLDS = "holds"
 DOES_NOT_HOLD = "does_not_hold"
 NOT_ENOUGH = "not_enough_evidence"
 
+# Which way a decision went. Letting a case pass and blocking it are two different mistakes and are never added up.
+RIGHT = "right_way"                 # says nothing about the amount or the reason, those can still be wrong
+WRONGLY_PASSED = "wrongly_passed"   # it passed, the rules block it
+WRONGLY_BLOCKED = "wrongly_blocked" # it was blocked, the rules let it pass
+
 
 @dataclass(frozen=True)
 class Basis:
@@ -36,34 +41,44 @@ class Check:
     no_basis: Tuple[str, ...] = ()      # rules that were needed but not found for that day
 
 
+CENT = 0.011        # amounts may differ by one cent, which is rounding
+SAME = 1e-9         # any other number has to be equal; 0.1 + 0.2 and 0.3 count as equal
+
+
 def _same(a: Any, b: Any, tolerance: float) -> bool:
     numbers = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b))
     return abs(a - b) <= tolerance if numbers else a == b
 
 
-def compare(name: str, stated: Mapping[str, Any], expected: Optional[Mapping[str, Any]], tolerance: float = 0.011) -> Check:
-    """Compare field by field. One real difference is enough to fail; a missing value alone proves nothing."""
+def compare(name: str, stated: Mapping[str, Any], expected: Optional[Mapping[str, Any]], amounts: Iterable[str] = ()) -> Check:
+    """Compare field by field. One real difference is enough to fail; a missing value alone proves nothing.
+
+    `amounts` names the fields that are money. Only those may differ by one cent: for a rate, 0.01 is a whole point.
+    """
+    amounts = set(amounts)
     if not expected:
         return Check(name, NOT_ENOUGH)
     missing = tuple((k, stated.get(k), v) for k, v in expected.items() if stated.get(k) is None or v is None)
     differ = tuple((k, stated[k], v) for k, v in expected.items()
-                   if stated.get(k) is not None and v is not None and not _same(stated[k], v, tolerance))
+                   if stated.get(k) is not None and v is not None and not _same(stated[k], v, CENT if k in amounts else SAME))
     return Check(name, DOES_NOT_HOLD if differ else NOT_ENOUGH if missing else HOLDS, differ or missing)
 
 
 def check_reason(name: str, blocked: Callable[[Any], Optional[bool]], only_reason: Any, no_reason: Any,
-                 fixed: Any, fixed_expected: Optional[bool]) -> Check:
+                 fixed: Any, fixed_expected: Optional[bool], given_by_rules: Optional[bool] = None) -> Check:
     """Run the system again: the stated reason alone must block the case, and removing it must clear the case.
 
     `fixed` is the original case without the stated reason. If the rules still block it and the system does not,
-    the stated reason was true but another one was overlooked.
+    the stated reason was true but another one was overlooked. `given_by_rules` tells whether the rules name that reason
+    for this case: a system can act on a wrong reason every time, and running it again does not show that.
     """
     with_it, without_it = blocked(only_reason), blocked(no_reason)
     after = blocked(fixed)
     if with_it is None or without_it is None:
         return Check(name, NOT_ENOUGH)
     evidence = tuple(e for e in (("blocked_with_reason_only", with_it, True), ("blocked_without_reason", without_it, False),
-                                 ("blocked_after_fix", after, fixed_expected))
+                                 ("blocked_after_fix", after, fixed_expected),
+                                 ("reason_given_by_rules", given_by_rules, True))
                      if None not in e and e[1] != e[2])
     unknown = after is None or fixed_expected is None
     return Check(name, DOES_NOT_HOLD if evidence else NOT_ENOUGH if unknown else HOLDS, evidence)
@@ -89,6 +104,17 @@ def ground(check: Check, needs: Mapping[str, Iterable[str]], rules: Sequence[Bas
     missing = tuple(dict.fromkeys(i for f in fields for i, b in found[f].items() if b is None))
     proven = bool(evidence) if check.result == DOES_NOT_HOLD else bool(basis) and not missing
     return replace(check, result=check.result if proven else NOT_ENOUGH, evidence=evidence, basis=basis, no_basis=missing)
+
+
+def outcome(stated: Optional[bool], expected: Optional[bool], needs: Iterable[str], rules: Sequence[Basis], day: date) -> str:
+    """Compare only whether the case was blocked, for blocked and for passed cases alike.
+
+    `needs` names the rules that say whether the case is blocked. Without them, or without an answer, no side is taken.
+    """
+    check = ground(compare("outcome", {"blocked": stated}, {"blocked": expected}), {"blocked": needs}, rules, day)
+    if check.result != DOES_NOT_HOLD:
+        return RIGHT if check.result == HOLDS else NOT_ENOUGH
+    return WRONGLY_BLOCKED if stated else WRONGLY_PASSED
 
 
 def overall(checks: Iterable[Check]) -> str:

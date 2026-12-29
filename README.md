@@ -32,8 +32,9 @@ flowchart LR
 | Part | Today | Target |
 |---|---|---|
 | Where the decision comes from | A fictional service in this repository | A separate system |
-| 1. Does the decision follow the institution's rules? | Works for health insurance: exception, rate, amounts, limit | More rules, other sectors |
-| 2. Does the reason hold? | Works for health insurance: the system is run again with and without the stated reason | The same check on a separate system |
+| 1. Does the decision follow the institution's rules? | Works for health insurance: approval or denial, exception, rate, amounts, limit | More rules, other sectors |
+| Which way is it wrong? | A case that should have been blocked but passed, and a case that was blocked but should have passed, are counted apart. Both modules and a toy example pass the same test | The same for every new module |
+| 2. Does the reason hold? | Works for health insurance: the rules give the same reason, and the system is run again with and without it | The same check on a separate system |
 | 3. Is the decision consistent? | Compares the query and the provision for the same case | Also compares similar cases and rule versions |
 | Result | Holds, does not hold, or not enough evidence | The same |
 | What a result rests on | The number, version and start date of each rule. If a rule is missing, there is no result | Also confirmed sample cases and legislation, each approved by a person |
@@ -57,6 +58,8 @@ This order is invented for the demo. In real use the institution supplies its ow
 
 Every result names the rules behind it, with their version and the date they came into force. If a rule was not in force on the day of the treatment, or two versions overlap, the result is "not enough evidence". [`docs/architecture/0003-what-a-result-rests-on.md`](docs/architecture/0003-what-a-result-rests-on.md) explains this and describes how the product could be set up at an institution.
 
+Approvals are checked like denials. A person whose claim is denied by mistake can object. A claim that is approved by mistake brings no objection, so it stays unseen unless someone looks for it. [`docs/architecture/0004-approvals-and-denials.md`](docs/architecture/0004-approvals-and-denials.md) describes this.
+
 For denied claims it also reports every blocking reason, not only the first, and runs the decision again before it shows a way out.
 
 ### Try the demo
@@ -72,12 +75,12 @@ The demo has three views. There is no login; the switch at the top shows how the
 | View | For | Shows |
 |---|---|---|
 | Uzman | The claims expert | Cases with names, the checks, the decision, the letter |
-| Yönetici | The manager | The decisions with a wrong amount, what failed, how much, in which institution, what to check next. No names, no decision buttons |
+| Yönetici | The manager | Wrong approvals and wrong denials as two numbers, the decisions with a wrong amount, what failed, how much, in which institution, what to check next. No names, no decision buttons |
 | Teknik | The administrator | Rules with their versions, conflicts between them, alert threshold, test results, audit log, access table. No cases |
 
 ![Report for the manager](docs/figures/demo/report.png)
 
-- **Work list:** 19 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
+- **Work list:** 21 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
 - **Difference chart:** one box for each decision with a wrong amount, labelled with the case, the finding and the amount. The area of a box is the size of the difference. Decisions without a difference are one line of numbers, and every decision is in the table under the chart.
 - **Case page:** both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
@@ -105,12 +108,25 @@ Case fields are typed in, not read from documents. The record is lost when the p
 | An update counts against the limit twice | 759 | 706 | 53 | 0 |
 | The query and the provision apply different exceptions | 1,321 | 1,321 | 0 | 0 |
 | The stated reason does not lead to the denial | 3,747 | 3,747 | 0 | 0 |
+| The waiting period is not checked | 544 | 530 | 0 | 14 |
+| A procedure that is not covered is approved | 276 | 265 | 0 | 11 |
+| An invoice that was already processed is approved again | 151 | 151 | 0 | 0 |
+| A request above the remaining limit is denied, instead of paid up to the limit | 881 | 881 | 0 | 0 |
 
 With no fault, no decision was marked as wrong. 477 cases ended in "not enough evidence", because two exceptions could not be ordered.
 
-The missed case has three reasons for denial. The service saw two of them, and the check removes only the one it stated.
+All 26 missed cases were denied, and rightly so, but the service overlooked one of at least three reasons. The check removes only the reason the service stated, so another one still denies the claim.
 
-**These numbers do not show how well this would work on a real system.** The service, the rules and the faults come from the same project, so the checks know the right answer. They show that the method works and what it cannot decide.
+The same runs, counted by the way the decision went wrong. With 13 faults and one run without a fault, this is 140,000 decisions:
+
+| The decision | Wrong | Found | Not enough evidence | Missed | False alarms |
+|---|---:|---:|---:|---:|---:|
+| Approved, should have been denied | 1,018 | 1,018 | 0 | 0 | 0 |
+| Denied, should have been approved | 681 | 681 | 0 | 0 | 0 |
+
+A decision that went the right way with a wrong amount or a wrong reason is not in this table.
+
+**These numbers do not show how well this would work on a real system.** The service, the rules and the faults come from the same project, so the checks know the right answer. They show that the method works and what it cannot decide. Finding every wrong approval and denial is expected here: the service and the checks read the same plan data.
 
 ### All reasons or only the first one
 
@@ -257,6 +273,7 @@ The original design was much wider than the current code. This table shows what 
 - [ ] Reading claim documents and showing the evidence behind each field
 - [x] The three checks on a fictional decision service, with faults switched on
 - [ ] The three checks on a decision system outside this repository
+- [x] Wrong approvals and wrong denials counted apart, in the core and in every module
 - [x] Separate views for the expert, the manager and the administrator, on the screen only
 - [ ] Login and access control on a server
 - [ ] A stored decision record: the system's part in the decision and the result of the human review
@@ -271,6 +288,7 @@ The original design was much wider than the current code. This table shows what 
 - The three views separate access only on the screen. Anyone who opens the page can switch between them.
 - Only one version of each rule exists. A decision from before 1 January 2026 gets "not enough evidence", because its rules are not here.
 - The version is chosen by the date of the treatment. Some terms may follow the start of the policy instead; this has not been settled.
+- A claim with three or more reasons for denial can hide an overlooked one, because only the stated reason is removed.
 - The date an institution leaves the network is not checked.
 - A wrong rule that both the institution and XAE-Frame use stays invisible. The checks compare a decision with the rules they are given.
 - A hospital stay that continues past the renewal date is not modelled. Some policies pay it from the new policy.

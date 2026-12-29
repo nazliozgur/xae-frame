@@ -94,8 +94,9 @@ function service(c, f = [], channel = 'provizyon') {
   const p = DATA.plan[c.coverage], on = x => f.includes(x), age = (toDate(c.service_date) - toDate(c.policy_start)) / DAY;
   let left = p.limit - c.used;
   if (!on('parent_limit')) left = Math.min(left, DATA.parent[c.coverage].limit - c.parent_used);
-  const denials = [['police', age < 0 || age >= 365], ['genel_istisna', c.excluded], ['kisisel_istisna', c.personal === 'kapsam dışı'],
-    ['bekleme', c.first_year && age < p.wait], ['limit', left <= 0], ['mukerrer', c.duplicate], ['belge', missingDocs(c).length > 0]].filter(x => x[1]).map(x => x[0]);
+  const denials = [['police', age < 0 || age >= 365], ['genel_istisna', c.excluded && !on('exclusion_ignored')], ['kisisel_istisna', c.personal === 'kapsam dışı'],
+    ['bekleme', c.first_year && age < p.wait && !on('waiting_ignored')], ['limit', left <= 0 || on('over_limit_denied') && c.amount > left],
+    ['mukerrer', c.duplicate && !on('duplicate_ignored')], ['belge', missingDocs(c).length > 0]].filter(x => x[1]).map(x => x[0]);
   if (denials.length) {
     const reason = on('wrong_reason') && ['genel_istisna', 'bekleme', 'limit'].find(r => !denials.includes(r)) || denials[0];
     return { blocked: true, reason, payable: 0, limit_drawn: 0 };
@@ -119,11 +120,13 @@ function service(c, f = [], channel = 'provizyon') {
 
 // The checks, copy of src/core/audit.py and src/claims/audit.py.
 const HOLDS = 'holds', FAILS = 'does_not_hold', UNKNOWN = 'not_enough_evidence';
-function compare(name, stated, want) {
+const RIGHT = 'right_way', PASSED = 'wrongly_passed', BLOCKED = 'wrongly_blocked', AMOUNTS = ['approved', 'payable', 'limit_drawn'];
+// Only amounts may differ by one cent. For a rate, 0.01 is a whole point.
+function compare(name, stated, want, amounts = []) {
   if (!want) return { name, result: UNKNOWN, evidence: [] };
-  const same = (a, b) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= .011 : a === b;
+  const same = (a, b, k) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (amounts.includes(k) ? .011 : 1e-9) : a === b;
   const rows = Object.entries(want).map(([k, v]) => [k, stated[k], v]), missing = rows.filter(r => r[1] == null || r[2] == null);
-  const differ = rows.filter(r => r[1] != null && r[2] != null && !same(r[1], r[2]));
+  const differ = rows.filter(r => r[1] != null && r[2] != null && !same(r[1], r[2], r[0]));
   return { name, result: differ.length ? FAILS : missing.length ? UNKNOWN : HOLDS, evidence: differ.length ? differ : missing };
 }
 function expectedDecision(c) {
@@ -151,6 +154,10 @@ function ground(check, needs, rules, day) {
   const proven = check.result === FAILS ? evidence.length > 0 : basis.length > 0 && !no_basis.length;
   return { ...check, result: proven ? check.result : UNKNOWN, evidence, basis, no_basis };
 }
+function outcomeOf(stated, want, ids, rules, day) {
+  const r = ground(compare('outcome', { blocked: stated }, { blocked: want }), { blocked: ids }, rules, day).result;
+  return r === FAILS ? (stated ? BLOCKED : PASSED) : r === HOLDS ? RIGHT : UNKNOWN;
+}
 function rulesBehind(c, rules) {
   const d = decide(c), only = (k, on) => on ? [k] : [];
   if (d.reasons.length) {
@@ -164,19 +171,27 @@ function rulesBehind(c, rules) {
     payable: [...approved, ...rate, 'KURAL-10', ...only('KURAL-03', c.personal === 'ek katılım')], limit_drawn: [...approved, 'KURAL-11'] };
 }
 function audit(c, f = [], rules = DATA.rules) {
-  const day = c.service_date, stated = service(c, f), want = expectedDecision(c), needs = rulesBehind(c, rules), checks = [ground(compare('rules', stated, want), needs, rules, day)];
+  const day = c.service_date, stated = service(c, f), reasons = findReasons(c).map(r => r.code);
+  let want = expectedDecision(c), needs = rulesBehind(c, rules);
+  const denialRules = needs.blocked || Object.values(DATA.denial);
+  if (stated.blocked && !reasons.length) {
+    want = want || { blocked: false };
+    needs = { ...Object.fromEntries(Object.keys(want).map(k => [k, [...(needs[k] || []), ...denialRules]])), blocked: denialRules };
+  }
+  const checks = [ground(compare('rules', stated, want, AMOUNTS), needs, rules, day)];
   if (stated.blocked) {
     const only = findReasons(c).filter(r => r.code !== stated.reason).reduce((x, r) => clearReason(x, r.code), c), fixed = clearReason(c, stated.reason);
     const left = findReasons(fixed).map(r => DATA.denial[r.code]), own = ['KURAL-12', DATA.denial[stated.reason]];
     const evidence = [['blocked_with_reason_only', service(only, f).blocked, true], ['blocked_without_reason', service(clearReason(only, stated.reason), f).blocked, false],
-      ['blocked_after_fix', service(fixed, f).blocked, left.length > 0]].filter(e => e[1] !== e[2]);
+      ['blocked_after_fix', service(fixed, f).blocked, left.length > 0], ['reason_given_by_rules', reasons.includes(stated.reason), true]].filter(e => e[1] !== e[2]);
     checks.push(ground({ name: 'reason', result: evidence.length ? FAILS : HOLDS, evidence },
-      { blocked_with_reason_only: own, blocked_without_reason: own, blocked_after_fix: [...own, ...left] }, rules, day));
+      { blocked_with_reason_only: own, blocked_without_reason: own, reason_given_by_rules: own, blocked_after_fix: [...own, ...left] }, rules, day));
   }
   const q = service(c, f, 'sorgu'), same = ['blocked', 'exception', 'payable'].filter(k => k in q);
-  checks.push(ground(compare('consistency', stated, Object.fromEntries(same.map(k => [k, q[k]]))), Object.fromEntries(same.map(k => [k, ['KURAL-13']])), rules, day));
+  checks.push(ground(compare('consistency', stated, Object.fromEntries(same.map(k => [k, q[k]])), AMOUNTS), Object.fromEntries(same.map(k => [k, ['KURAL-13']])), rules, day));
   const all = checks.map(x => x.result), result = all.includes(FAILS) ? FAILS : all.includes(UNKNOWN) ? UNKNOWN : HOLDS;
   const paid = checks[0].evidence.find(e => e[0] === 'payable');
-  return { result, checks, stated, want, amount_known: !!want && needs.payable.every(id => inForce(id, rules, day)), difference: paid ? round2(paid[1] - paid[2]) : 0 };
+  return { result, checks, stated, want, outcome: outcomeOf(stated.blocked, reasons.length > 0, denialRules, rules, day),
+    amount_known: !!want && 'payable' in want && needs.payable.every(id => inForce(id, rules, day)), difference: paid ? round2(paid[1] - paid[2]) : 0 };
 }
 if (typeof module !== 'undefined') module.exports = { decide, explainPath, follow, expectedAmount };

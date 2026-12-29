@@ -20,6 +20,10 @@ FAULTS: Dict[str, str] = {
     "update_twice": "An update counts against the limit twice",
     "query_differs": "The query and the provision apply different exceptions",
     "wrong_reason": "The stated reason is a real rule, but it does not lead to the denial",
+    "waiting_ignored": "The waiting period is not checked, the claim is approved",
+    "exclusion_ignored": "A procedure that is not covered is approved",
+    "duplicate_ignored": "An invoice that was already processed is approved again",
+    "over_limit_denied": "A request above the remaining limit is denied, instead of paid up to the limit",
 }
 QUERY, PROVISION = "sorgu", "provizyon"
 
@@ -31,8 +35,11 @@ def run(c: Claim, faults: FrozenSet[str] = frozenset(), channel: str = PROVISION
         left = min(left, PARENT[c.coverage][1] - c.parent_used)
     age = (c.service_date - c.policy_start).days
     denials = [code for code, hit in (
-        ("police", age < 0 or age >= 365), ("genel_istisna", c.excluded), ("kisisel_istisna", c.personal == "kapsam dışı"),
-        ("bekleme", c.first_year and age < waiting), ("limit", left <= 0), ("mukerrer", c.duplicate),
+        ("police", age < 0 or age >= 365), ("genel_istisna", c.excluded and "exclusion_ignored" not in faults),
+        ("kisisel_istisna", c.personal == "kapsam dışı"),
+        ("bekleme", c.first_year and age < waiting and "waiting_ignored" not in faults),
+        ("limit", left <= 0 or ("over_limit_denied" in faults and c.amount > left)),
+        ("mukerrer", c.duplicate and "duplicate_ignored" not in faults),
         ("belge", bool(set(needed) - set(c.documents)))) if hit]
     if denials:
         reason = denials[0]

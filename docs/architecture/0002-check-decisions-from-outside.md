@@ -14,7 +14,7 @@ XAE-Frame does not make the decision. It receives a decision and its reason from
 | Check | Question | Today |
 |---|---|---|
 | 1. Rules | Does the decision follow the institution's rules? | Built for health insurance (`src/core/audit.py`, `src/claims/audit.py`) |
-| 2. Reason | If the condition named in the reason changes, does the decision change? | Built. The stated reason alone must block the case, removing it must clear it, and no other reason may be overlooked |
+| 2. Reason | If the condition named in the reason changes, does the decision change? | Built. The rules must give the same reason, the stated reason alone must block the case, removing it must clear it, and no other reason may be overlooked |
 | 3. Consistency | Do similar cases, and different versions of the rules, get consistent decisions? | Built only for the query and the provision of the same case |
 
 Each check ends in one of three results: **holds**, **does not hold**, **not enough evidence**. The result is stored with its evidence and goes to an expert, who decides.

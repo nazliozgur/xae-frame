@@ -1,5 +1,6 @@
 """Rules that every module must keep. A new module is added to MODULES and gets the same tests."""
 import copy
+from datetime import date
 from itertools import combinations
 
 import pytest
@@ -7,9 +8,17 @@ import pytest
 from drafts.profitability import PROFITABILITY, make_customers
 from src.claims.explain import CLAIMS
 from src.claims.synthetic import make_claims
+from src.core.audit import NOT_ENOUGH, RIGHT, WRONGLY_BLOCKED, WRONGLY_PASSED, Basis, outcome
 from src.core.explain import INSUFFICIENT, NO_PATH, NOT_NEEDED, VERIFIED, explain, follow, measure
+from tests.core.test_core import door
 
-MODULES = [(CLAIMS, make_claims), (PROFITABILITY, make_customers)]
+
+def make_doors(n, seed):
+    """The smallest module: a door with two locks. It shows that the tests need no sector."""
+    return [frozenset(k for j, k in enumerate("ab") if (i + seed) >> j & 1) for i in range(n)]
+
+
+MODULES = [(CLAIMS, make_claims), (PROFITABILITY, make_customers), (door(), make_doors)]
 
 
 @pytest.fixture(scope="module", params=MODULES, ids=lambda p: p[0].name)
@@ -63,6 +72,19 @@ def test_path_label_matches_a_rerun_done_without_the_core(sample):
             for code in module.fix_order:
                 c = module.apply_fix(c, code) if code in codes else c
             assert e.path == (INSUFFICIENT if module.decide(c).reasons else VERIFIED)
+
+
+def test_a_wrong_pass_and_a_wrong_block_are_told_apart(sample):
+    """Three other systems decide the same cases: one is right, one lets everything pass, one blocks everything."""
+    module, cases = sample
+    day, rule = date(2026, 5, 1), Basis("R-1", "1.0", date(2026, 1, 1))
+    for c in cases:
+        blocked = bool(module.decide(c).reasons)
+        check = lambda stated, rules=(rule,): outcome(stated, blocked, ["R-1"], rules, day)  # noqa: E731
+        assert check(blocked) == RIGHT
+        assert check(False) == (WRONGLY_PASSED if blocked else RIGHT)
+        assert check(True) == (RIGHT if blocked else WRONGLY_BLOCKED)
+        assert check(not blocked, ()) == NOT_ENOUGH
 
 
 def test_numbers_in_the_readme():

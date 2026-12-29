@@ -13,6 +13,7 @@ from src.claims.synthetic import add_provision_fields, make_claims
 from src.core import audit as core
 
 Service = Callable[[Claim, str], Dict[str, Any]]
+AMOUNTS = ("approved", "payable", "limit_drawn")
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class Audit:
     stated: Dict[str, Any]
     expected: Optional[Dict[str, Any]]
     amount_known: bool                  # every rule behind the expected amount was in force
+    outcome: str                        # right way, wrongly passed, wrongly blocked, or not enough evidence
 
     @property
     def difference(self) -> float:
@@ -74,9 +76,15 @@ def rules_behind(c: Claim, rules: Sequence[core.Basis]) -> Dict[str, List[str]]:
 
 def audit(c: Claim, service: Service, rules: Sequence[core.Basis] = RULES) -> Audit:
     stated, want = service(c, PROVISION), expected(c)
-    needs = rules_behind(c, rules)
-    checks = [core.ground(core.compare("rules", stated, want), needs, rules, c.service_date)]
-    amount_known = want is not None and all(core.in_force(i, rules, c.service_date) for i in needs["payable"])
+    needs, denied = rules_behind(c, rules), bool(find_reasons(c))
+    denial_rules = needs.get("blocked", list(DENIAL.values()))
+    if stated["blocked"] and not denied:
+        # The amount of a wrong denial is only known if it is known that nothing denies the claim.
+        # If two exceptions tie, the amount stays unknown, but the denial is still wrong.
+        want = want or {"blocked": False}
+        needs = {**{k: needs.get(k, []) + denial_rules for k in want}, "blocked": denial_rules}
+    checks = [core.ground(core.compare("rules", stated, want, AMOUNTS), needs, rules, c.service_date)]
+    amount_known = "payable" in (want or ()) and all(core.in_force(i, rules, c.service_date) for i in needs["payable"])
     if stated["blocked"]:
         only = c
         for r in find_reasons(c):
@@ -85,33 +93,50 @@ def audit(c: Claim, service: Service, rules: Sequence[core.Basis] = RULES) -> Au
         fixed = clear(c, stated["reason"])
         left = [DENIAL[r.code] for r in find_reasons(fixed)]
         check = core.check_reason("reason", lambda x: service(x, PROVISION)["blocked"], only,
-                                  clear(only, stated["reason"]), fixed, bool(left))
+                                  clear(only, stated["reason"]), fixed, bool(left),
+                                  stated["reason"] in [r.code for r in find_reasons(c)])
         own = ["KURAL-12", DENIAL[stated["reason"]]]
-        checks.append(core.ground(check, {"blocked_with_reason_only": own, "blocked_without_reason": own,
+        checks.append(core.ground(check, {"blocked_with_reason_only": own, "blocked_without_reason": own, "reason_given_by_rules": own,
                                           "blocked_after_fix": own + left}, rules, c.service_date))
     query = {k: v for k, v in service(c, QUERY).items() if k in ("blocked", "exception", "payable")}
-    checks.append(core.ground(core.compare("consistency", stated, query), {k: ["KURAL-13"] for k in query}, rules, c.service_date))
-    return Audit(core.overall(checks), tuple(checks), stated, want, amount_known)
+    checks.append(core.ground(core.compare("consistency", stated, query, AMOUNTS), {k: ["KURAL-13"] for k in query}, rules, c.service_date))
+    return Audit(core.overall(checks), tuple(checks), stated, want, amount_known,
+                 core.outcome(stated["blocked"], denied, denial_rules, rules, c.service_date))
 
 
 def service_with(faults: FrozenSet[str]) -> Service:
     return lambda c, channel: run(c, faults, channel)
 
 
-def measure_faults(claims: List[Claim]) -> Dict[str, Dict[str, int]]:
+WAYS = (core.WRONGLY_PASSED, core.WRONGLY_BLOCKED)
+
+
+def measure_faults(claims: List[Claim]) -> Dict[str, Dict[str, Any]]:
     """Switch the faults on one at a time and count what the checks find.
 
     affected: the stated decision differs from the one without the fault.
     hidden: the stated decision is the same, but the fault shows once the stated reason is fixed.
     In the row "none" every finding would be a false alarm.
+    wrongly_passed, wrongly_blocked: the same count for each way to be wrong. "real" compares the service with and
+    without the fault and does not use the checks. "false_alarm" is a finding for a decision that went the right way.
     """
     good, out = service_with(frozenset()), {}
     for name in ("none", *FAULTS):
         bad = service_with(frozenset() if name == "none" else frozenset({name}))
-        row = {"affected": 0, "found": 0, "missed": 0, "not_enough_evidence": 0, "hidden": 0}
+        row = {"affected": 0, "found": 0, "missed": 0, "not_enough_evidence": 0, "hidden": 0,
+               **{w: {"real": 0, "found": 0, "missed": 0, "not_enough_evidence": 0, "false_alarm": 0} for w in WAYS}}
         for c in claims:
             affected = any(bad(c, ch) != good(c, ch) for ch in (PROVISION, QUERY))
-            result = audit(c, bad).result
+            a = audit(c, bad)
+            result = a.result
+            now, before = bad(c, PROVISION)["blocked"], good(c, PROVISION)["blocked"]
+            real = None if now == before else core.WRONGLY_BLOCKED if now else core.WRONGLY_PASSED
+            for w in WAYS:
+                row[w]["real"] += w == real
+                row[w]["found"] += w == real == a.outcome
+                row[w]["not_enough_evidence"] += w == real and a.outcome == core.NOT_ENOUGH
+                row[w]["missed"] += w == real and a.outcome not in (w, core.NOT_ENOUGH)
+                row[w]["false_alarm"] += w == a.outcome != real
             row["affected"] += affected
             row["found"] += affected and result == core.DOES_NOT_HOLD
             row["missed"] += affected and result == core.HOLDS
