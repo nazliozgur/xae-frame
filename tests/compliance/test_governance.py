@@ -57,3 +57,8 @@ def test_numpy_values_can_be_written(tmp_path, value):
     checks.write_report(tmp_path / "report.json")
     saved = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert saved["details"]["fairness_ratio"]["value"] == pytest.approx(float(value))
+
+
+@pytest.mark.parametrize("value", [True, False, np.bool_(True)])
+def test_yes_or_no_is_not_a_measurement(value):
+    assert ThresholdChecks().check_fairness(value)["result"] == NO_EVIDENCE

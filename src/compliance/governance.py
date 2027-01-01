@@ -8,6 +8,8 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
+
 MET = "threshold_met"
 BELOW = "below_threshold"
 NO_EVIDENCE = "not_enough_evidence"  # nothing was measured
@@ -25,7 +27,7 @@ class ThresholdChecks:
         self.results = {}
 
     def _check(self, name, value, threshold, top):
-        if value is None or math.isnan(value) or not 0 <= value <= top:  # outside the scale, so not a measurement
+        if value is None or isinstance(value, (bool, np.bool_)) or math.isnan(value) or not 0 <= value <= top:  # outside the scale, so not a measurement
             value, result = None, NO_EVIDENCE
         else:
             value = float(value)  # NumPy numbers cannot be written as JSON

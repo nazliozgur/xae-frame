@@ -14,6 +14,7 @@ from src.core import audit as core
 
 Service = Callable[[Claim, str], Dict[str, Any]]
 AMOUNTS = ("approved", "payable", "limit_drawn")
+KINDS = {"blocked": bool, "reason": str, "exception": str, "rate": float, **dict.fromkeys(AMOUNTS, float)}
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class Audit:
     expected: Optional[Dict[str, Any]]
     amount_known: bool                  # every rule behind the expected amount was in force
     outcome: str                        # right way, wrongly passed, wrongly blocked, or not enough evidence
+    problems: Tuple[str, ...] = ()      # fields of the answer that could not be read, or the error if there was no answer
 
     @property
     def difference(self) -> float:
@@ -32,7 +34,7 @@ class Audit:
         One cent is treated as rounding, like in core.compare."""
         found = {field: (stated, want) for field, stated, want in self.checks[0].evidence}
         stated, want = found.get("payable", (0.0, 0.0))
-        return round(stated - want, 2)
+        return 0.0 if stated is None or want is None else round(stated - want, 2)
 
 
 def expected(c: Claim) -> Optional[Dict[str, Any]]:
@@ -74,34 +76,52 @@ def rules_behind(c: Claim, rules: Sequence[core.Basis]) -> Dict[str, List[str]]:
             "payable": amount, "limit_drawn": approved + ["KURAL-11"]}
 
 
+def ask(service: Service, c: Claim, channel: str) -> Tuple[Dict[str, Any], Tuple[str, ...]]:
+    """The answer of the decision system and what is wrong with it. An outage is not a finding about the decision."""
+    try:
+        answer = service(c, channel)
+    except OSError as error:            # no connection, no access, no answer in time
+        return {}, (type(error).__name__,)
+    stated, problems = core.readable(answer, KINDS)
+    if "blocked" not in stated and not {"answer", "blocked"} & set(problems):
+        problems += ("blocked",)
+    if stated.get("blocked") and stated.get("reason") not in DENIAL and "reason" not in problems:
+        problems += ("reason",)
+    return stated, problems
+
+
 def audit(c: Claim, service: Service, rules: Sequence[core.Basis] = RULES) -> Audit:
-    stated, want = service(c, PROVISION), expected(c)
+    (stated, problems), want = ask(service, c, PROVISION), expected(c)
     needs, denied = rules_behind(c, rules), bool(find_reasons(c))
     denial_rules = needs.get("blocked", list(DENIAL.values()))
-    if stated["blocked"] and not denied:
+    blocked, reason = stated.get("blocked"), stated.get("reason")
+    if blocked and not denied:
         # The amount of a wrong denial is only known if it is known that nothing denies the claim.
         # If two exceptions tie, the amount stays unknown, but the denial is still wrong.
         want = want or {"blocked": False}
         needs = {**{k: needs.get(k, []) + denial_rules for k in want}, "blocked": denial_rules}
     checks = [core.ground(core.compare("rules", stated, want, AMOUNTS), needs, rules, c.service_date)]
-    amount_known = "payable" in (want or ()) and all(core.in_force(i, rules, c.service_date) for i in needs["payable"])
-    if stated["blocked"]:
+    amount_known = "payable" in (want or ()) and "payable" in stated and all(core.in_force(i, rules, c.service_date) for i in needs["payable"])
+    if blocked and "reason" in problems:
+        checks.append(core.Check("reason", core.NOT_ENOUGH))    # a reason that is not in the list cannot be tested
+    elif blocked:
         only = c
         for r in find_reasons(c):
-            if r.code != stated["reason"]:
+            if r.code != reason:
                 only = clear(only, r.code)
-        fixed = clear(c, stated["reason"])
+        fixed = clear(c, reason)
         left = [DENIAL[r.code] for r in find_reasons(fixed)]
-        check = core.check_reason("reason", lambda x: service(x, PROVISION)["blocked"], only,
-                                  clear(only, stated["reason"]), fixed, bool(left),
-                                  stated["reason"] in [r.code for r in find_reasons(c)])
-        own = ["KURAL-12", DENIAL[stated["reason"]]]
+        check = core.check_reason("reason", lambda x: ask(service, x, PROVISION)[0].get("blocked"), only,
+                                  clear(only, reason), fixed, bool(left),
+                                  reason in [r.code for r in find_reasons(c)])
+        own = ["KURAL-12", DENIAL[reason]]
         checks.append(core.ground(check, {"blocked_with_reason_only": own, "blocked_without_reason": own, "reason_given_by_rules": own,
                                           "blocked_after_fix": own + left}, rules, c.service_date))
-    query = {k: v for k, v in service(c, QUERY).items() if k in ("blocked", "exception", "payable")}
+    answer, more = ask(service, c, QUERY)
+    query = {k: answer.get(k) for k in ("blocked", "exception", "payable") if k in answer or k in stated}
     checks.append(core.ground(core.compare("consistency", stated, query, AMOUNTS), {k: ["KURAL-13"] for k in query}, rules, c.service_date))
     return Audit(core.overall(checks), tuple(checks), stated, want, amount_known,
-                 core.outcome(stated["blocked"], denied, denial_rules, rules, c.service_date))
+                 core.outcome(blocked, denied, denial_rules, rules, c.service_date), tuple(dict.fromkeys(problems + more)))
 
 
 def service_with(faults: FrozenSet[str]) -> Service:

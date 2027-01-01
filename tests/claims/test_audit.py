@@ -229,3 +229,45 @@ def test_an_amount_is_known_only_with_every_rule_behind_it():
     assert not audit(BASE, with_fault("wrong_exception"), without("KURAL-05")).amount_known
     assert audit(BASE, CLEAN, without("KURAL-13")).amount_known
     assert not audit(replace(BASE, institution="K-301"), CLEAN).amount_known   # two exceptions tie
+
+
+# A decision system that answers badly or not at all
+def answers(change):
+    return lambda c, channel: change(CLEAN(c, channel))
+
+
+@pytest.mark.parametrize("change, problem", [
+    (lambda d: {k: v for k, v in d.items() if k != "blocked"}, "blocked"),
+    (lambda d: {**d, "blocked": 0}, "blocked"),
+    (lambda d: {**d, "payable": "10800"}, "payable"),
+    (lambda d: {**d, "payable": float("nan")}, "payable"),
+    (lambda d: {"blocked": True, "payable": 0.0, "limit_drawn": 0.0}, "reason"),
+    (lambda d: {}, "blocked"),
+    (lambda d: None, "answer"),
+])
+def test_an_answer_that_cannot_be_read_is_never_confirmed(change, problem):
+    a = audit(BASE, answers(change))
+    assert a.result != HOLDS and problem in a.problems
+
+
+def test_a_reason_the_list_does_not_have_is_named_and_proves_nothing_by_itself():
+    c = replace(BASE, documents=())                       # the denial is right
+    a = audit(c, answers(lambda d: {**d, "reason": "UNKNOWN"}))
+    assert (a.result, a.outcome, a.problems) == (NOT_ENOUGH, RIGHT, ("reason",))
+
+
+def test_a_known_contradiction_is_kept_when_another_field_is_missing():
+    a = audit(BASE, answers(lambda d: {"blocked": False, "payable": 5.0}))
+    assert a.result == DOES_NOT_HOLD
+    assert ("payable", 5.0, 10800) in a.checks[0].evidence
+
+
+@pytest.mark.parametrize("error", [TimeoutError, ConnectionError, PermissionError])
+def test_a_system_that_does_not_answer_gives_no_evidence_and_does_not_stop_the_next_case(error):
+    def down(c, channel):
+        if c.id == "P1":
+            raise error
+        return CLEAN(c, channel)
+    first, second = (audit(c, down) for c in (BASE, replace(BASE, id="P2")))
+    assert (first.result, first.outcome, first.amount_known, first.problems) == (NOT_ENOUGH, NOT_ENOUGH, False, (error.__name__,))
+    assert second.result == HOLDS and second.problems == ()

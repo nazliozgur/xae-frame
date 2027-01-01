@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from src.core.audit import (DOES_NOT_HOLD, HOLDS, NOT_ENOUGH, RIGHT, WRONGLY_BLOCKED, WRONGLY_PASSED, Basis, Check,
-                            check_reason, compare, ground, outcome, overall)
+                            check_reason, compare, ground, outcome, overall, readable)
 
 
 def test_compare_shows_only_the_fields_that_differ():
@@ -121,3 +121,17 @@ def test_the_way_a_decision_went_wrong_is_not_stated_without_a_rule_or_an_answer
     assert outcome(False, True, [], [R1], DAY) == NOT_ENOUGH
     assert outcome(None, True, ["R-1"], [R1], DAY) == NOT_ENOUGH
     assert outcome(True, None, ["R-1"], [R1], DAY) == NOT_ENOUGH
+
+
+# Answers that cannot be read
+def test_yes_is_not_one_and_no_is_not_zero():
+    for a, b in ((0, False), (1, True), (False, 0.0)):
+        assert compare("rules", {"a": a}, {"a": b}).result == DOES_NOT_HOLD
+
+
+def test_only_values_of_the_right_kind_are_read():
+    kinds = {"blocked": bool, "amount": float, "reason": str}
+    assert readable({"blocked": True, "amount": 5, "reason": "a", "other": 1}, kinds) == ({"blocked": True, "amount": 5, "reason": "a"}, ())
+    for bad in ({"blocked": 0}, {"amount": "5"}, {"amount": True}, {"amount": float("nan")}, {"amount": float("inf")}, {"reason": 3}):
+        assert readable(bad, kinds) == ({}, tuple(bad))
+    assert readable(None, kinds) == readable("text", kinds) == ({}, ("answer",))

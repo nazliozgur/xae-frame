@@ -23,6 +23,8 @@ Each check ends in one of three results: **holds**, **does not hold**, **not eno
 
 If a value is missing, or the other system cannot be run again, neither "holds" nor "does not hold" would be true. The threshold checks in `src/compliance/governance.py` already work this way: a missing value used to be reported as a failed check and is now reported as not enough evidence.
 
+An answer of the other system is read before it is compared. A missing field, text where an amount belongs, a reason that is not in the list, or no answer at all proves nothing, so the result is "not enough evidence" and the field or the error is named. A difference that is already certain is kept (1 January 2027).
+
 ## Consequences
 
 - The service that is checked shares only its plan data with the rules that check it. If both used the same functions, the same mistake would hide in both.

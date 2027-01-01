@@ -5,9 +5,11 @@ the other system and does not decide the case. Each check ends in one of three r
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Tuple
+from numbers import Real
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 HOLDS = "holds"
 DOES_NOT_HOLD = "does_not_hold"
@@ -45,9 +47,28 @@ CENT = 0.011        # amounts may differ by one cent, which is rounding
 SAME = 1e-9         # any other number has to be equal; 0.1 + 0.2 and 0.3 count as equal
 
 
+def _number(x: Any) -> bool:
+    return isinstance(x, Real) and not isinstance(x, bool)      # Python counts True as 1
+
+
+def readable(answer: Any, kinds: Mapping[str, type]) -> Tuple[Dict[str, Any], Tuple[str, ...]]:
+    """Keep the fields that can be read and name the ones that cannot.
+
+    Another system can send text or "not a number" where an amount belongs. Such a value is left out, so it counts as
+    missing and proves nothing. Fields that are not in `kinds` are not read.
+    """
+    if not isinstance(answer, Mapping):
+        return {}, ("answer",)
+    given = {k: answer[k] for k in kinds if answer.get(k) is not None}
+    good = {k: v for k, v in given.items()
+            if (_number(v) and math.isfinite(v) if kinds[k] is float else isinstance(v, kinds[k]))}
+    return good, tuple(k for k in given if k not in good)
+
+
 def _same(a: Any, b: Any, tolerance: float) -> bool:
-    numbers = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b))
-    return abs(a - b) <= tolerance if numbers else a == b
+    if _number(a) and _number(b):
+        return abs(a - b) <= tolerance
+    return isinstance(a, bool) == isinstance(b, bool) and a == b    # no is not 0
 
 
 def compare(name: str, stated: Mapping[str, Any], expected: Optional[Mapping[str, Any]], amounts: Iterable[str] = ()) -> Check:
