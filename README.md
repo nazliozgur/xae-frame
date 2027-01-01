@@ -260,7 +260,7 @@ The original design was much wider than the current code. This table shows what 
 | Data analysis and proxy labels on Amazon reviews | Done; the risk scores in the notebook need a review |
 | Feature engineering | Written and run on the full category; not published until the frequency features are fixed |
 | SHAP fidelity, DiCE counterfactuals, decision tree baseline | Early code in `src/`. The SHAP check now includes the base value and has tests; the rest is untested |
-| Streamlit dashboard | Not runnable, two view files are missing; replaced by the browser demo for now |
+| Streamlit dashboard | Removed on 1 January 2027: two of its files never existed, so it could not run. The browser demo takes its place |
 | Bias and drift monitoring | Planned |
 | Online feature store, automatic retraining, transfer between sectors | Postponed, not needed to answer the main question |
 
@@ -271,7 +271,7 @@ The original design was much wider than the current code. This table shows what 
 - [x] Draft second module on the same core
 - [x] Shared core moved out of the claims module, both modules pass the same tests
 - [x] Threshold checks that make no compliance claim
-- [ ] Repair the Amazon chapter: frequency features and missing dashboard files (the SHAP check is repaired)
+- [ ] Repair the Amazon chapter: frequency features (the SHAP check is repaired, the broken dashboard is removed)
 - [ ] Look for the smallest set of fixes that is enough
 - [ ] Reading claim documents and showing the evidence behind each field
 - [x] The three checks on a fictional decision service, with faults switched on

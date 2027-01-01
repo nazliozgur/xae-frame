@@ -13,9 +13,7 @@
 - [ ] **TODO:** Update with actual project features (Phase 2 Day 3)
 
 ### IMPROVEMENT 3: Dashboard Main Entry (app.py)
-- [x] Created `src/dashboard/app.py`
-- [x] Dual-entry system (Admin vs User)
-- [ ] **TODO:** Test dashboard (Phase 6 Day 1)
+- Removed on 1 January 2027: two of its files were never written, so it could not run. The browser demo in `demo/` takes its place.
 
 ### IMPROVEMENT 4: Fairlearn → Phase 2 EDA
 - [ ] **TODO Phase 2 Day 2:** Add Fairlearn bias assessment
@@ -72,7 +70,6 @@
 ### PHASE 6: DEMO & API 
 
 **Day 1 (Dashboard):**
-- [ ] Test `src/dashboard/app.py` (IMPROVEMENT 3)
 - [ ] Verify dual-entry works
 - [ ] Test admin vs user view switching
 
