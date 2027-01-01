@@ -266,3 +266,14 @@ def test_an_empty_selection_can_be_cleared():
 click('main', { f2: 'all' }); out.all = els.main.innerHTML;""")
     assert 'data-f2="all">Filtreyi temizle' in p["none"] and p["none"].count("<tr data-i=") == 0
     assert p["all"].count("<tr data-i=") == 21
+
+
+def test_the_page_says_when_it_was_last_updated():
+    """The date under every page has to be at least as new as the last commit that changed the demo."""
+    stamp = re.search(r'<time datetime="(\d{4}-\d\d-\d\d)T\d\d:\d\d">', Path("demo/index.html").read_text(encoding="utf-8"))
+    assert stamp
+
+    def git(*args):
+        return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
+    if git("rev-parse", "--is-shallow-repository") == "false":      # a shallow copy does not know older dates
+        assert stamp[1] >= git("log", "-1", "--format=%cs", "--", "demo")
