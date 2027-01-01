@@ -177,6 +177,15 @@ All_Beauty category of [Amazon Reviews 2023](https://amazon-reviews-2023.github.
 
 This is why the project moved from recommending products to explaining decisions.
 
+The first version counted each user's and product's reviews over the whole training set. A row then counted itself and later reviews as its own history, and a new user in the test period had none. The counts now use earlier reviews only. A check by brute force on 2,000 random rows gave the same values.
+
+| How the reviews are counted | Rows where the user's count is zero, training | Test | Test AUC, user and product counts only |
+|---|---:|---:|---:|
+| Over the whole training set (first version) | 0.0% | 93.9% | 0.541 |
+| Earlier reviews only (now) | 92.4% | 87.7% | 0.467 |
+
+The corrected number is lower. A model trained on these counts learns almost nothing, and the tiny weight it gives the product count points the wrong way in the test period. The 0.675 in the table above comes from earlier average ratings, not from counts. It already used earlier reviews only, so it did not change.
+
 ## How it works
 
 ```mermaid
@@ -210,6 +219,7 @@ flowchart LR
 | Threshold checks: data quality, fairness, fidelity | `src/compliance/governance.py` |
 | Tests that every module must pass | `tests/core/test_module_contract.py` |
 | Amazon analysis | `notebooks/01_EDA_v3.6_.ipynb`, `scripts/amazon_signal_check.py` |
+| User and product history without later reviews | `src/data/history.py` |
 
 ### Adding a module
 
@@ -247,7 +257,7 @@ python -m src.claims.export_demo       # prints the numbers above, writes demo/d
 python -m tests.claims.parity          # Python and browser engines agree (needs Node.js)
 ```
 
-For the Amazon table, download `All_Beauty.jsonl` from the [dataset page](https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023) and run `python scripts/amazon_signal_check.py All_Beauty.jsonl`.
+For the Amazon tables, download `All_Beauty.jsonl` from the [dataset page](https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023) and run `python scripts/amazon_signal_check.py All_Beauty.jsonl`.
 
 ## Where the v3.6 design stands
 
@@ -258,7 +268,7 @@ The original design was much wider than the current code. This table shows what 
 | Separate views for experts and end users | Working in the claims demo for the expert, the manager and the administrator; the insured person gets a letter |
 | "What should change?" explanations | Working in the claims demo, checked by re-running the decision |
 | Data analysis and proxy labels on Amazon reviews | Done; the risk scores in the notebook need a review |
-| Feature engineering | Written and run on the full category; not published until the frequency features are fixed |
+| Feature engineering | User and product history is fixed, tested and published in `src/data/history.py`. The notebook with the first version is not in this repository |
 | SHAP fidelity, DiCE counterfactuals, decision tree baseline | Early code in `src/`. The SHAP check now includes the base value and has tests; the rest is untested |
 | Streamlit dashboard | Removed on 1 January 2027: two of its files never existed, so it could not run. The browser demo takes its place |
 | Bias and drift monitoring | Planned |
@@ -271,7 +281,7 @@ The original design was much wider than the current code. This table shows what 
 - [x] Draft second module on the same core
 - [x] Shared core moved out of the claims module, both modules pass the same tests
 - [x] Threshold checks that make no compliance claim
-- [ ] Repair the Amazon chapter: frequency features (the SHAP check is repaired, the broken dashboard is removed)
+- [x] Repair the Amazon chapter: the SHAP check, the frequency features, and the dashboard that could not run (removed)
 - [ ] Look for the smallest set of fixes that is enough
 - [ ] Reading claim documents and showing the evidence behind each field
 - [x] The three checks on a fictional decision service, with faults switched on

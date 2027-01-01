@@ -5,6 +5,7 @@ Data: huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023
 Split by time: oldest 70% for training, newest 15% for testing, the 15% in between is not used.
 """
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -13,13 +14,26 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # so the script runs without installing anything
+from src.data.history import past_only  # noqa: E402
 
-def past_only(df: pd.DataFrame, key: str, prior: float) -> pd.DataFrame:
-    """For each row, count and smoothed mean of earlier reviews only."""
-    g = df.groupby(key, sort=False)["rating"]
-    count = g.cumcount()
-    mean = (g.cumsum() - df["rating"] + 20 * prior) / (count + 20)
-    return pd.DataFrame({f"{key}_log_count": np.log1p(count), f"{key}_mean": mean})
+KEYS = ("user_id", "parent_asin")
+
+
+def auc(x: pd.DataFrame, y: pd.Series, a: int, b: int) -> float:
+    """Train on the oldest rows, score the newest ones."""
+    sc = StandardScaler().fit(x[:a])
+    m = LogisticRegression(max_iter=300).fit(sc.transform(x[:a]), y[:a])
+    return roc_auc_score(y[b:], m.predict_proba(sc.transform(x[b:]))[:, 1])
+
+
+def compare_counts(df: pd.DataFrame, history: pd.DataFrame, y: pd.Series, a: int, b: int) -> None:
+    """The first version counted over the whole training set. Show what that does next to the corrected counts."""
+    first = pd.DataFrame({f"{k}_count": df[k].map(df[k][:a].value_counts()).fillna(0) for k in KEYS})
+    for name, counts in (("whole training set", first), ("earlier reviews only", history[first.columns])):
+        zero = counts["user_id_count"] == 0
+        print(f"user count is zero, {name}: train {zero[:a].mean():.1%}, test {zero[b:].mean():.1%}")
+        print(f"test AUC, user and product counts, {name}: {auc(np.log1p(counts), y, a, b):.3f}")
 
 
 def main(path: str) -> None:
@@ -39,11 +53,11 @@ def main(path: str) -> None:
     print(f"test AUC, review text only: {roc_auc_score(y[b:], m.predict_proba(vec.transform(text[b:]))[:, 1]):.3f}")
 
     prior = df.rating[:a].mean()
-    x = pd.concat([past_only(df, "user_id", prior), past_only(df, "parent_asin", prior)], axis=1)
-    x["verified"] = df.verified_purchase.astype(int)
-    sc = StandardScaler().fit(x[:a])
-    m = LogisticRegression(max_iter=300).fit(sc.transform(x[:a]), y[:a])
-    print(f"test AUC, user and product history (updated with every review): {roc_auc_score(y[b:], m.predict_proba(sc.transform(x[b:]))[:, 1]):.3f}")
+    history = pd.concat([past_only(df, k, prior) for k in KEYS], axis=1)
+    x = history.assign(verified=df.verified_purchase.astype(int),
+                       **{f"{k}_count": np.log1p(history[f"{k}_count"]) for k in KEYS})
+    print(f"test AUC, user and product history (updated with every review): {auc(x, y, a, b):.3f}")
+    compare_counts(df, history, y, a, b)
 
     g = df[:a].groupby("parent_asin")["rating"].agg(["sum", "count"])
     frozen = df.parent_asin[b:].map((g["sum"] + 20 * prior) / (g["count"] + 20)).fillna(prior)
