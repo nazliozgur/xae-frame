@@ -27,6 +27,15 @@ An internal application of a large institution: calm, bright, precise. The reade
 
 Typeface, light and colours are settled. Layout is still being improved.
 
+## Measures
+
+Shared by all products of the owner since 1 January 2027. The demo does not follow them everywhere yet. A screen moves to them when it is being worked on anyway, not in one sweep.
+
+- **Space:** 8, 16, 24, 32, 48, 64, 96 pixels, and 4 or 12 inside small parts.
+- **Text:** 14, 16, 18, 22, 28, 36, 48, 64 pixels. Body text is 16, nothing is smaller than 14.
+- **Corners:** at most four values. **Screen widths where the layout changes:** at most three.
+- A value is defined once in the code and used by its name, as the colours already are.
+
 ## Rules for a screen
 
 1. The answer comes first: the result, the amount and the difference, then the evidence.
@@ -50,7 +59,7 @@ Typeface, light and colours are settled. Layout is still being improved.
 
 ## Before a screen is done
 
-- Look at it at 1440, 768 and 375 pixels, in every theme it supports.
+- Look at it at 1440, 1024, 768 and 375 pixels, in every theme it supports. Nothing is cut off inside a box either: a page without a scroll bar can still hide a column.
 - Text contrast is at least 4.5:1, and 3:1 for large text and for lines that carry meaning.
 - Everything works with the keyboard, the focus is visible, and buttons are at least 44 pixels high.
 - "Reduce motion" is respected.
