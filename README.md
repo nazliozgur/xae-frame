@@ -37,6 +37,7 @@ flowchart LR
 | 2. Does the reason hold? | Works for health insurance: the rules give the same reason, and the system is run again with and without it | The same check on a separate system |
 | 3. Is the decision consistent? | Compares the query and the provision for the same case | Also compares similar cases and rule versions |
 | Result | Holds, does not hold, or not enough evidence | The same |
+| If the system gives a broken answer or none | The result is "not enough evidence" and names the field or the error. Tested with simulated answers and errors | The same on a separate system, with waiting times measured |
 | What a result rests on | The number, version and start date of each rule. If a rule is missing, there is no result | Also confirmed sample cases and legislation, each approved by a person |
 | Evidence | Shown on the screen, lost when the page is closed | Stored with the result |
 | Final decision | The expert, in the demo | The expert |
@@ -80,11 +81,12 @@ The demo has three views. There is no login; the switch at the top shows how the
 
 ![Report for the manager](docs/figures/demo/report.png)
 
-- **Work list:** 21 sample cases with the system's decision, the result of the check, the finding and the difference in the amount.
+- **Work list:** 21 sample cases with the system's decision, the result of the check, the finding and the difference in the amount. Previous and next stay inside the filtered list.
 - **Difference chart:** one box for each decision with a wrong amount, labelled with the case, the finding and the amount. The area of a box is the size of the difference. Decisions without a difference are one line of numbers, and every decision is in the table under the chart.
-- **Case page:** both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
+- **Coverage of the report:** how many cases could be checked and how many amounts could be worked out. An amount that is not known stays empty in the copied table and is not written as zero.
+- **Case page:** the finding as the title, both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
-- **Decision record:** what the system decided, what the check found and what the expert did.
+- **Decision record:** what the system decided, what the check found and what the expert did. If the case or its result changes afterwards, the decision stays in the history but no longer counts. The expert's note is shown in the expert's view only.
 - **Risk warning:** an unusual amount is shown apart from the findings. It breaks no rule and does not change a result.
 - **Take a rule away:** in the "Teknik" view, remove a rule and see which results can no longer be given.
 - **Try a fault:** open "Dosya bilgilerini düzenle" and choose a fault for the decision system.

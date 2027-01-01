@@ -12,6 +12,7 @@ STAND_IN = """
 const els = {}, el = () => ({ innerHTML: '', addEventListener() {}, focus() {} });
 const document = { documentElement: { dataset: {} }, getElementById: i => els[i] ??= el(), querySelector: el }, window = {};
 const CSS = { escape: x => x }, scrollTo = () => {}, scrollY = 0;
+let copied = ''; const navigator = { clipboard: { writeText: t => { copied = t; return Promise.resolve(); } } };
 const click = (id, dataset) => els[id].onclick({ target: { closest: s => s === 'button' ? { dataset } : null } });
 """
 
@@ -134,7 +135,7 @@ def test_personal_limit_survives_changing_the_type_and_back():
 def test_an_amount_that_could_not_be_worked_out_is_not_shown_as_no_difference():
     p = pages("""click('role', { role: 'lead' }); out.rep = els.main.innerHTML;
 click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); click('role', { role: 'lead' }); out.off = els.main.innerHTML;""")
-    assert "1 dosyada tutar hesaplanamadı" in p["rep"]
+    assert "1 dosyada tutar hesaplanamadı" in text(p["rep"])
     row = r'<th scope="row">%s</th><td>%s</td>.*?<td class="r">Hesaplanamadı</td>'
     assert re.search(row % ("H-2049", "Yeterli kanıt yok"), p["rep"])
     assert re.search(row % ("H-2044", "Tutmuyor"), p["off"])
@@ -184,3 +185,77 @@ out.a = els.main.innerHTML; click('main', { a: 'apply' }); click('main', { a: 'a
 click('main', { a: 'undo' }); out.c = els.main.innerHTML;""")
     missing = "Eksik: Reçete veya istem"
     assert missing in p["a"] and missing not in p["b"] and missing in p["c"]
+
+
+def test_an_approval_belongs_to_the_result_that_was_reviewed():
+    """H-2044 is approved, then the case changes. The approval stays in the history and no longer counts."""
+    p = pages("""click('main', { nx: '3' }); els.note = { value: '' }; click('main', { a: 'ok' }); out.ok = els.main.innerHTML;
+const fault = value => els.main.oninput({ target: { type: 'select-one', dataset: { k: 'fault' }, value } });
+const rep = () => { click('role', { role: 'lead' }); const x = els.main.innerHTML; click('role', { role: 'expert' }); return x; };
+fault(''); out.changed = els.main.innerHTML; out.rep = rep();
+click('main', { nx: '3' }); fault('network_date'); out.back = els.main.innerHTML; out.rep2 = rep();""")
+    assert "Kararı geri al" in p["ok"]
+    assert "Kararı geri al" not in p["changed"] and "Hesap değişti" in p["changed"] and "Kontrol onaylandı" in p["changed"]
+    assert "Kontrol onaylandı 0" in text(p["rep"]) and "Yeniden incelenecek 1" in text(p["rep"])
+    assert "Kararı geri al" in p["back"] and "Kontrol onaylandı 1" in text(p["rep2"])      # the same result is back
+
+
+def test_the_note_of_the_expert_stays_in_the_expert_view():
+    p = pages("""click('main', { nx: '3' }); els.note = { value: 'SECRET-NOTE' }; click('main', { a: 'ok' }); out.expert = els.main.innerHTML;
+click('role', { role: 'lead' }); click('main', { f2: 'bad' }); click('main', { nx: '0' }); click('main', { nx: '1' }); out.lead = els.main.innerHTML;
+click('role', { role: 'tech' }); click('nav', { go: 'logs' }); out.tech = els.main.innerHTML;""")
+    assert "SECRET-NOTE" in p["expert"]
+    assert "H-2044" in p["lead"] and "SECRET-NOTE" not in p["lead"] and "SECRET-NOTE" not in p["tech"]
+    assert "Kontrol onaylandı, not eklendi" in text(p["tech"])
+
+
+def test_next_and_previous_stay_inside_the_selection():
+    p = pages("""click('role', { role: 'lead' }); click('main', { q: 'Yanlış onay' }); click('main', { nx: '0' }); out.one = els.main.innerHTML;
+click('role', { role: 'lead' }); click('main', { f2: 'bad' }); click('main', { nx: '0' }); out.first = els.main.innerHTML;
+click('main', { nx: '1' }); out.second = els.main.innerHTML;""")
+    assert "H-2060" in p["one"] and "1 / 1" in p["one"] and p["one"].count("disabled") == 2
+    assert "H-2042" in p["first"] and "1 / 12" in p["first"]
+    assert "H-2044" in p["second"] and "2 / 12" in p["second"]      # H-2043 holds, so it is skipped
+
+
+COPY = "click('role', { role: 'lead' }); click('main', { a: 'rcopy' }); out.%s = copied;"
+
+
+def test_the_copied_table_does_not_turn_an_unknown_amount_into_zero():
+    p = pages((COPY % "all") + "click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' });" + (COPY % "without"))
+    rows = {k: {r.split("\t")[0]: r.split("\t")[1:6] for r in v.split("\n")} for k, v in p.items()}
+    assert rows["all"]["Bulgu"] == ["Dosya", "Tutarı bilinen", "Tutarı hesaplanamayan", "Fazla hesaplanan TL", "Eksik hesaplanan TL"]
+    assert rows["all"]["İstisna önceliği belirsiz"] == ["1", "0", "1", "", ""]
+    assert rows["all"]["Gerekçe tutmuyor"] == ["1", "1", "0", "0", "0"]                  # a real zero stays
+    assert rows["all"]["Tüm dosyalar"] == ["21", "20", "1", "5880", "1055"]
+    assert rows["without"]["Yanlış iştirak oranı"] == ["1", "0", "1", "", ""]
+    assert rows["without"]["Tüm dosyalar"][:3] == ["21", "7", "14"]
+
+
+def test_the_report_says_how_many_decisions_could_be_checked():
+    p = pages("""const rep = () => { click('role', { role: 'lead' }); return els.main.innerHTML; };
+out.all = rep(); click('role', { role: 'tech' }); click('main', { rule: 'KURAL-05' }); out.less = rep();""")
+    assert "Sonuç verilebilen 20 / 21" in text(p["all"]) and "Tutarı hesaplanabilen 20 / 21" in text(p["all"])
+    assert "iyileşme anlamına gelmez" not in p["all"]
+    assert "Sonuç verilebilen 10 / 21" in text(p["less"]) and "Tutarı hesaplanabilen 7 / 21" in text(p["less"])
+    assert "iyileşme anlamına gelmez" in p["less"]
+    assert re.search(r"K-301 1 0 Hesaplanamadı", text(p["all"]))
+
+
+def test_decisions_can_be_filtered_by_their_amount():
+    p = pages("""click('role', { role: 'lead' });
+for (const k of ['diff', 'same', 'unk']) { click('main', { am: k }); out[k] = els.main.innerHTML; click('role', { role: 'lead' }); }""")
+    assert {k: v.count('<tr data-i=') for k, v in p.items()} == {"diff": 7, "same": 13, "unk": 1}
+    assert "H-2049" in p["unk"]
+
+
+def test_the_case_opens_with_the_finding_and_the_amount_it_affects():
+    p = pages("click('main', { nx: '3' }); out.bad = els.main.innerHTML; click('main', { nx: '-1' }); out.ok = els.main.innerHTML;")
+    assert "<h1>Yanlış iştirak oranı</h1>" in p["bad"]
+    assert "İştirak oranı: sistem %20, kurala göre %40" in text(p["bad"])
+    assert "Etkilenen tutar: 1.200 TL fazla" in text(p["bad"])
+    assert "<h1>Karar kurala uygun</h1>" in p["ok"]
+
+
+def test_the_page_says_that_nothing_is_sent():
+    assert "ödeme veya karar göndermez" in Path("demo/index.html").read_text(encoding="utf-8")
