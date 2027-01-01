@@ -148,7 +148,9 @@ def text(html):
 def test_the_manager_sees_wrong_approvals_and_wrong_denials_as_two_numbers():
     rep = text(pages()["lead rep"])
     assert "Yanlış onay 1 dosya" in rep and "Yanlış ret 1 dosya" in rep
-    assert "Diğer 10 dosyada onay veya ret doğru" in rep          # 12 in total
+    assert "Yanlış tutar 5 dosya" in rep and "Hatalı veya eksik gerekçe 2 dosya" in rep
+    assert "Limit veya tutarlılık 3 dosya" in rep                 # 12 in total, each decision counted once
+    assert "Kanıtı yetmeyen 1 dosya bu sayıların dışında" in rep
 
 
 def test_a_number_that_cannot_be_checked_is_said_and_not_counted_as_right():
@@ -277,3 +279,70 @@ def test_the_page_says_when_it_was_last_updated():
         return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
     if git("rev-parse", "--is-shallow-repository") == "false":      # a shallow copy does not know older dates
         assert stamp[1] >= git("log", "-1", "--format=%cs", "--", "demo")
+
+
+def test_each_kind_of_problem_opens_its_own_cases():
+    p = pages("""for (const k of ['Yanlış tutar', 'Hatalı veya eksik gerekçe', 'Limit veya tutarlılık']) {
+click('role', { role: 'lead' }); click('main', { q: k }); out[k] = els.main.innerHTML; }""")
+    assert {k: v.count("<tr data-i=") for k, v in p.items()} == {"Yanlış tutar": 5, "Hatalı veya eksik gerekçe": 2, "Limit veya tutarlılık": 3}
+
+
+def test_a_reason_that_was_not_written_is_a_warning_and_a_missing_document_is_not_a_denial():
+    p = pages("""out.list = els.main.innerHTML; click('main', { nx: '0' }); out.case = els.main.innerHTML;
+click('role', { role: 'lead' }); out.rep = els.main.innerHTML;""")
+    case = text(p["case"])                                        # H-2041
+    assert "Karar kurala uygun" in case and "Sistemin yazmadığı eksik: Eksik evrak" in case
+    assert "Eksik evrak tek başına ret nedeni değildir" in case
+    row = text(re.search(r"<tr data-i=\"0\">.*?</tr>", p["list"]).group(0))
+    assert "Tutuyor" in row and "Yazılmayan neden" in row
+    assert "Belge bekliyor" in text(re.search(r"<tr data-i=\"11\">.*?</tr>", p["list"]).group(0))     # H-2052, was "Ret"
+    assert "12 / 21" in text(p["rep"]) and "sistem bir nedeni yazmamış: H-2041" in text(p["rep"])
+
+
+def net(html):
+    """The nodes of the decision graph: id -> its classes."""
+    return {i: c.split() for c, i in re.findall(r'<button type="button" class="nd ([^"]*)" data-n="([^"]+)"', html)}
+
+
+def test_the_graph_lights_the_way_from_the_case_to_the_wrong_field():
+    html = pages("click('main', { nx: '3' }); out.x = els.main.innerHTML;")["x"]          # H-2044, copay rate
+    n = net(html)
+    assert "bad" in n["f:rate"] and "ok" in n["f:approved"]
+    lit = {k for k, v in n.items() if "on" in v}
+    assert {"r:KURAL-08", "r:KURAL-09", "i:Kurum", "f:rate", "k:rules", "s:result"} <= lit
+    assert not {"r:KURAL-05", "f:approved", "i:Limit kullanımı"} & lit
+
+
+def test_choosing_a_box_shows_what_it_rests_on_and_what_it_reaches():
+    p = pages("""click('main', { nx: '3' }); click('main', { n: 'r:KURAL-05' }); out.a = els.main.innerHTML;
+click('main', { n: 'r:KURAL-05' }); out.b = els.main.innerHTML;""")
+    lit = {k for k, v in net(p["a"]).items() if "on" in v}
+    assert {"i:Limit kullanımı", "f:approved", "f:payable"} <= lit and "f:rate" not in lit
+    assert "KURAL-05" in re.search(r'<p class="say"[^>]*>(.*?)</p>', p["a"]).group(1)
+    assert net(p["b"]) != net(p["a"])                             # a second click goes back
+
+
+def test_a_rule_that_is_missing_is_visible_in_the_graph():
+    p = pages("""click('role', { role: 'tech' }); click('main', { rule: 'KURAL-08' }); click('role', { role: 'expert' });
+click('main', { nx: '3' }); out.x = els.main.innerHTML;""")
+    assert "warn" in net(p["x"])["r:KURAL-08"] and "warn" in net(p["x"])["f:rate"]
+
+
+def test_every_case_draws_a_graph():
+    p = pages("for (let i = 0; i < 21; i++) { click('role', { role: 'expert' }); click('main', { nx: String(i) }); out[i] = els.main.innerHTML; }")
+    for html in p.values():
+        n = net(html)
+        assert {"s:result", "s:expert", "k:rules", "k:reason", "k:consistency"} <= set(n)
+        assert "NaN" not in html and "undefined" not in html
+
+
+def test_the_demo_is_dark_whatever_the_device_prefers():
+    html = Path("demo/index.html").read_text(encoding="utf-8")
+    assert ":root{color-scheme:dark;" in html and "data-theme" not in html
+
+
+def test_the_letter_does_not_list_a_missing_document_as_a_reason_for_denial():
+    letter = text(pages("click('main', { nx: '0' }); out.x = els.main.innerHTML;")["x"]).split("Sayın Deniz A.")[1]
+    assert "aşağıdaki gerekçeyle" in letter and "2. Eksik evrak" not in letter
+    assert "Ayrıca dosyanızda eksik evrak bulunmaktadır: Seans çizelgesi" in letter
+    assert "Evrak tamamlanması bu sonucu değiştirmemektedir" in letter

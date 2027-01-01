@@ -21,10 +21,16 @@ def letter(changes):
 
 
 def test_fixable_and_unfixable_reasons_are_told_apart():
-    text = letter({"documents": [], "service_date": "2031-01-01"})
-    assert "Eksik evrak" in text and "dönemin dışındadır" in text
-    assert NO_WAY_OUT not in text
+    text = letter({"duplicate": True, "documents": ["Fatura", "Reçete veya istem", "Seans çizelgesi"], "service_date": "2031-01-01"})
+    assert "dönemin dışındadır" in text and NO_WAY_OUT not in text
     assert "2 numaralı gerekçe giderilse de 1 numaralı gerekçe nedeniyle" in text
+
+
+def test_a_missing_document_is_named_but_not_as_a_reason_for_denial():
+    """The owner's rule of 1 January 2027: a missing document makes a case wait, it does not deny it."""
+    text = letter({"documents": [], "service_date": "2031-01-01"})
+    assert "Ayrıca dosyanızda eksik evrak bulunmaktadır" in text and "2. " not in text
+    assert NO_WAY_OUT in text
 
 
 def test_unfixable_reason_alone_has_no_way_out():

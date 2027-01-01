@@ -9,8 +9,7 @@ An internal application of a large institution: calm, bright, precise. The reade
 - **Typeface:** Urbanist, shipped with the demo in `demo/fonts`. Large headings and amounts are light (300), text is 500, emphasis is 600.
 - **Figures:** tabular and lining, so amounts line up in a column.
 - **Ground:** light blue with a soft glow. One panel per screen goes from dark to bright blue and holds the most important thing.
-- **Manager screen:** always dark. This is on trial; the owner has not decided yet.
-- **Themes:** the other screens work in light and dark.
+- **Theme:** the demo is dark for everyone (owner's decision, 1 January 2027). The light values below stay in the code; a choice between the two comes with the product for institutions. No work goes into the light theme until then.
 
 | Role | Light | Dark |
 |---|---|---|
@@ -43,10 +42,11 @@ Typeface, light and colours are settled. Layout is still being improved.
 
 1. Pick the form that answers the question. A bar chart is fine when it is the clearest one.
 2. Position and size carry a value. Decoration that measures nothing, such as a glowing sphere, stays out.
-3. Depth may be used to build a scene. Bars and pies are never three-dimensional.
+3. Depth may be used to build a scene, for example to show how the parts of an installation fit together. Bars and pies are never three-dimensional.
 4. Important points carry their label on the picture: case number, finding, amount.
 5. The same numbers are available as a table.
 6. Every number is calculated from the demo data.
+7. The decision graph draws only connections that the audit used. It shows where to look and does not claim a cause.
 
 ## Before a screen is done
 

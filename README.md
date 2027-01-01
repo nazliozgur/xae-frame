@@ -76,7 +76,7 @@ The demo has three views. There is no login; the switch at the top shows how the
 | View | For | Shows |
 |---|---|---|
 | Uzman | The claims expert | Cases with names, the checks, the decision, the letter |
-| Yönetici | The manager | Wrong approvals and wrong denials as two numbers, the decisions with a wrong amount, what failed, how much, in which institution, what to check next. No names, no decision buttons |
+| Yönetici | The manager | Five kinds of problem counted apart, from wrong approvals to wrong reasons, the decisions with a wrong amount, what failed, how much, in which institution, what to check next. No names, no decision buttons |
 | Teknik | The administrator | Rules with their versions, conflicts between them, alert threshold, test results, audit log, access table. No cases |
 
 ![Report for the manager](docs/figures/demo/report.png)
@@ -84,10 +84,11 @@ The demo has three views. There is no login; the switch at the top shows how the
 - **Work list:** 21 sample cases with the system's decision, the result of the check, the finding and the difference in the amount. Previous and next stay inside the filtered list.
 - **Difference chart:** one box for each decision with a wrong amount, labelled with the case, the finding and the amount. The area of a box is the size of the difference. Decisions without a difference are one line of numbers, and every decision is in the table under the chart.
 - **Coverage of the report:** how many cases could be checked and how many amounts could be worked out. An amount that is not known stays empty in the copied table and is not written as zero.
+- **Decision graph:** from the case data through the rules and the fields of the decision to the three checks, the result and the expert. The lines are the rules each field rests on in the audit. If something is wrong, the way to the wrong field is lit. Any box can be chosen to see what it rests on and what it reaches.
 - **Case page:** the finding as the title, both amounts side by side, the three checks with their evidence and the rules they rest on, the exceptions that were used and dropped, ten policy and document checks, and a draft letter.
 - **If the reason for denial is removed:** the result of fixing one reason, and the result of fixing all of them.
 - **Decision record:** what the system decided, what the check found and what the expert did. If the case or its result changes afterwards, the decision stays in the history but no longer counts. The expert's note is shown in the expert's view only.
-- **Risk warning:** an unusual amount is shown apart from the findings. It breaks no rule and does not change a result.
+- **Warnings:** an unusual amount, and a reason for denial that the system left out although the stated one is true. Both are shown apart from the findings and do not change a result. A missing document alone is not a denial: the case waits for it.
 - **Take a rule away:** in the "Teknik" view, remove a rule and see which results can no longer be given.
 - **Try a fault:** open "Dosya bilgilerini düzenle" and choose a fault for the decision system.
 
