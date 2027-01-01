@@ -328,6 +328,10 @@ click('main', { nx: '3' }); out.x = els.main.innerHTML;""")
     assert "warn" in net(p["x"])["r:KURAL-08"] and "warn" in net(p["x"])["f:rate"]
 
 
+def test_the_date_comes_first_in_the_graph_so_a_long_name_cannot_push_it_out():
+    assert "18.09.2026, Küçük müdahale" in pages("click('main', { nx: '3' }); out.x = els.main.innerHTML;")["x"]
+
+
 def test_every_case_draws_a_graph():
     p = pages("for (let i = 0; i < 21; i++) { click('role', { role: 'expert' }); click('main', { nx: String(i) }); out[i] = els.main.innerHTML; }")
     for html in p.values():
