@@ -259,3 +259,10 @@ def test_the_case_opens_with_the_finding_and_the_amount_it_affects():
 
 def test_the_page_says_that_nothing_is_sent():
     assert "ödeme veya karar göndermez" in Path("demo/index.html").read_text(encoding="utf-8")
+
+
+def test_an_empty_selection_can_be_cleared():
+    p = pages("""click('role', { role: 'lead' }); click('main', { q: 'no such case' }); out.none = els.main.innerHTML;
+click('main', { f2: 'all' }); out.all = els.main.innerHTML;""")
+    assert 'data-f2="all">Filtreyi temizle' in p["none"] and p["none"].count("<tr data-i=") == 0
+    assert p["all"].count("<tr data-i=") == 21
