@@ -191,7 +191,7 @@ function audit(c, f = [], rules = DATA.rules) {
   checks.push(ground(compare('consistency', stated, Object.fromEntries(same.map(k => [k, q[k]])), AMOUNTS), Object.fromEntries(same.map(k => [k, ['KURAL-13']])), rules, day));
   const all = checks.map(x => x.result), result = all.includes(FAILS) ? FAILS : all.includes(UNKNOWN) ? UNKNOWN : HOLDS;
   const paid = checks[0].evidence.find(e => e[0] === 'payable');
-  return { result, checks, stated, want, outcome: outcomeOf(stated.blocked, reasons.length > 0, denialRules, rules, day),
+  return { result, checks, stated, want, needs: { ...needs, blocked: denialRules }, unstated: stated.blocked ? reasons.filter(r => r !== stated.reason && inForce(DATA.denial[r], rules, day)) : [], outcome: outcomeOf(stated.blocked, reasons.length > 0, denialRules, rules, day),
     amount_known: !!want && 'payable' in want && needs.payable.every(id => inForce(id, rules, day)), difference: paid ? round2(paid[1] - paid[2]) : 0 };
 }
 if (typeof module !== 'undefined') module.exports = { decide, explainPath, follow, expectedAmount };

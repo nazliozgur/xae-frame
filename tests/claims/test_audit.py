@@ -271,3 +271,15 @@ def test_a_system_that_does_not_answer_gives_no_evidence_and_does_not_stop_the_n
     first, second = (audit(c, down) for c in (BASE, replace(BASE, id="P2")))
     assert (first.result, first.outcome, first.amount_known, first.problems) == (NOT_ENOUGH, NOT_ENOUGH, False, (error.__name__,))
     assert second.result == HOLDS and second.problems == ()
+
+
+def test_reasons_the_system_did_not_state_are_named_without_changing_the_result():
+    """Waiting period and a missing document. The stated reason is true, so the result stays, but one thing was not said."""
+    c = replace(BASE, coverage="Fizik tedavi", procedure="Bel tedavisi, 10 seans", first_year=True, policy_start=date(2026, 8, 1), documents=())
+    a = audit(c, CLEAN)
+    assert a.stated["reason"] == "bekleme" and a.result == HOLDS
+    assert a.unstated == ("belge",)
+    assert audit(replace(c, documents=PLAN["Fizik tedavi"][4]), CLEAN).unstated == ()
+    assert audit(BASE, CLEAN).unstated == ()
+    without = [r for r in RULES if r.id != "KURAL-07"]          # no rule, no result
+    assert audit(c, CLEAN, without).unstated == ()

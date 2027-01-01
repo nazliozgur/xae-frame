@@ -25,6 +25,7 @@ class Audit:
     expected: Optional[Dict[str, Any]]
     amount_known: bool                  # every rule behind the expected amount was in force
     outcome: str                        # right way, wrongly passed, wrongly blocked, or not enough evidence
+    unstated: Tuple[str, ...] = ()      # reasons the rules give for this denial and the system did not write, a warning only
     problems: Tuple[str, ...] = ()      # fields of the answer that could not be read, or the error if there was no answer
 
     @property
@@ -121,7 +122,9 @@ def audit(c: Claim, service: Service, rules: Sequence[core.Basis] = RULES) -> Au
     query = {k: answer.get(k) for k in ("blocked", "exception", "payable") if k in answer or k in stated}
     checks.append(core.ground(core.compare("consistency", stated, query, AMOUNTS), {k: ["KURAL-13"] for k in query}, rules, c.service_date))
     return Audit(core.overall(checks), tuple(checks), stated, want, amount_known,
-                 core.outcome(blocked, denied, denial_rules, rules, c.service_date), tuple(dict.fromkeys(problems + more)))
+                 core.outcome(blocked, denied, denial_rules, rules, c.service_date),
+                 tuple(r.code for r in find_reasons(c) if blocked and r.code != reason and core.in_force(DENIAL[r.code], rules, c.service_date)),
+                 tuple(dict.fromkeys(problems + more)))
 
 
 def service_with(faults: FrozenSet[str]) -> Service:

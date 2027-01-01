@@ -24,12 +24,12 @@ with tempfile.TemporaryDirectory() as t:
 const pairs = {json.dumps([[sorted(f), r] for f, r in pairs])};
 const cs = JSON.parse(require('fs').readFileSync({json.dumps(str(Path(t, 'c.json')))}));
 console.log(JSON.stringify(cs.map((c, i) => {{ const [f, out] = pairs[i], a = audit(c, f, DATA.rules.filter(r => r.id !== out)), d = decide(c), e = explainPath(c, d);
-  return [d.outcome, d.reasons.map(r => r.text + r.action), d.eligible, d.copay, d.payable, e.path, e.after && e.after.payable, d.eliminated, [a.result, a.difference, a.checks.map(k => [k.name, k.result, k.evidence.map(v => v[0]), k.basis.map(b => b.id), k.no_basis]), a.amount_known, a.outcome]]; }})));""", encoding="utf-8")
+  return [d.outcome, d.reasons.map(r => r.text + r.action), d.eligible, d.copay, d.payable, e.path, e.after && e.after.payable, d.eliminated, [a.result, a.difference, a.checks.map(k => [k.name, k.result, k.evidence.map(v => v[0]), k.basis.map(b => b.id), k.no_basis]), a.amount_known, a.outcome, a.unstated]]; }})));""", encoding="utf-8")
     js = json.loads(subprocess.run(["node", str(Path(t, "e.js"))], capture_output=True, text=True, check=True).stdout)
 bad = []
 for i, (c, j) in enumerate(zip(claims, js)):
     a = audit(c, service_with(pairs[i][0]), [r for r in RULES if r.id != pairs[i][1]])
-    audited = [a.result, a.difference, [[k.name, k.result, [v[0] for v in k.evidence], [b.id for b in k.basis], list(k.no_basis)] for k in a.checks], a.amount_known, a.outcome]
+    audited = [a.result, a.difference, [[k.name, k.result, [v[0] for v in k.evidence], [b.id for b in k.basis], list(k.no_basis)] for k in a.checks], a.amount_known, a.outcome, list(a.unstated)]
     d = decide(c); e = explain(c, d)
     p = [d.outcome, [r.text + r.action for r in d.reasons], d.eligible, d.copay, d.payable, e["path"], e["after"] and e["after"].payable]
     if p[:2] != j[:2] or p[5] != j[5] or any(abs((a or 0) - (b or 0)) > 0.011 for a, b in zip(p[2:5] + p[6:], j[2:5] + j[6:7])) \
